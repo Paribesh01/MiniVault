@@ -24,6 +24,13 @@ export const folderDALFactory = (db: Db) => ({
     return db("folders").where({ environment_id: environmentId, parent_id: null }).first();
   },
 
+  // Makes other transactions that lock this folder wait until this one ends.
+  // NO KEY UPDATE, because plain FOR UPDATE also blocks the foreign key checks of
+  // rows that point at this folder. Two folders importing each other would deadlock.
+  async lock(id: string, tx: Tx): Promise<boolean> {
+    return (await tx("folders").where({ id }).forNoKeyUpdate().first("id")) !== undefined;
+  },
+
   // Where each folder lives, such as { env: "dev", path: "/api/payments" }.
   async findLocations(ids: string[]): Promise<Map<string, { env: string; path: string }>> {
     const { rows } = await db.raw(

@@ -43,7 +43,7 @@ export const createServices = (db: Db, { masterKey, adminToken }: ServiceConfig)
     folderService: folders,
     projectService: projects,
   });
-  const imports = importServiceFactory({ db, importDAL, folderService: folders });
+  const imports = importServiceFactory({ db, importDAL, folderDAL, folderService: folders });
 
   return { auth, projects, folders, secrets, imports };
 };

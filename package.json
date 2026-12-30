@@ -20,7 +20,8 @@
     "build": "tsc -p tsconfig.build.json && chmod +x dist/cli/index.js && vite build web",
     "start": "node dist/server/index.js",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web",
-    "test": "vitest run"
+    "test": "vitest run",
+    "race": "tsx scripts/race.ts"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
