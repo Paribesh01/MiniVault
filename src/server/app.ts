@@ -5,6 +5,7 @@ import { DecryptionError } from "./lib/crypto.js";
 import { AppError } from "./lib/errors.js";
 import { folderRoutes } from "./routes/folder-routes.js";
 import { projectRoutes } from "./routes/project-routes.js";
+import { secretRoutes } from "./routes/secret-routes.js";
 import { createServices, type ServiceConfig } from "./services/index.js";
 
 type Options = ServiceConfig & { db: Db; logger?: FastifyServerOptions["logger"] };
@@ -42,6 +43,7 @@ export const buildApp = ({ db, logger = false, ...config }: Options) => {
 
   projectRoutes(app, services);
   folderRoutes(app, services);
+  secretRoutes(app, services);
 
   return app;
 };

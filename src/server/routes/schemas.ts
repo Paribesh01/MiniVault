@@ -30,3 +30,28 @@ export const createFolderBody = z.object({
   path: path.default("/"),
   name: folderName,
 });
+
+// Keys become environment variables, so they follow the same naming rule.
+const secretKey = z
+  .string()
+  .max(255)
+  .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "must be letters, numbers and underscores");
+const secretValue = z
+  .string()
+  .max(65_536)
+  .refine((value) => !value.includes("\0"), "must not contain a null character");
+const withValues = z
+  .enum(["true", "false"])
+  .default("false")
+  .transform((value) => value === "true");
+
+export const listSecretsQuery = z.object({ env: slug, path: path.default("/"), values: withValues });
+
+export const createSecretBody = z.object({
+  env: slug,
+  path: path.default("/"),
+  key: secretKey,
+  value: secretValue,
+});
+
+export const updateSecretBody = z.object({ value: secretValue });
