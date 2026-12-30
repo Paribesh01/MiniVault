@@ -19,6 +19,6 @@ export const askHidden = (question: string): Promise<string> =>
     input.once("close", () => {
       process.stderr.write("\n");
       if (answer) resolve(answer);
-      else reject(new Error("No token given"));
+      else reject(new Error("Nothing was entered"));
     });
   });

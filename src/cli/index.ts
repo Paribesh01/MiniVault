@@ -18,17 +18,35 @@ const withLocation = (command: Command) =>
     .requiredOption("--env <env>", "environment: dev, staging or prod")
     .option("--path <path>", "folder path", "/");
 
+const checkServer = (server: string) => {
+  if (!URL.canParse(server) || !/^https?:$/.test(new URL(server).protocol)) {
+    throw new Error(`"${server}" is not a valid address. Example: http://localhost:4000`);
+  }
+};
+
 program
   .command("login")
   .description("Save the server address and token")
   .option("--server <url>", "server address", "http://localhost:4000")
   .action(async ({ server }: { server: string }) => {
-    if (!URL.canParse(server) || !/^https?:$/.test(new URL(server).protocol)) {
-      throw new Error(`"${server}" is not a valid address. Example: http://localhost:4000`);
-    }
+    checkServer(server);
     const login = { server, token: await askHidden("Project token: ") };
     const { project } = await createApi(login).currentProject();
     console.log(`Logged in to ${project.name}. Saved to ${saveLogin(login)}`);
+  });
+
+program
+  .command("projects")
+  .description("Create projects")
+  .command("create <name>")
+  .description("Create a project and show its token (needs the admin token)")
+  .option("--server <url>", "server address", "http://localhost:4000")
+  .action(async (name: string, { server }: { server: string }) => {
+    checkServer(server);
+    const adminToken = await askHidden("Admin token (ADMIN_TOKEN in the server's .env): ");
+    const { project, token } = await createApi({ server, token: adminToken }).createProject(name);
+    console.log(`Created ${project.name}. Its token, shown only this once:\n\n${token}\n`);
+    console.log('Keep it safe, then run "minivault login" and paste it.');
   });
 
 const secrets = program.command("secrets").description("Set and list secrets");

@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { startApp } from "./helpers.js";
+import { ADMIN_TOKEN, startApp } from "./helpers.js";
 
 const { app, newProject } = startApp();
 
@@ -49,6 +50,20 @@ describe("CLI", () => {
     const result = await minivault(["login", "--server", server], "wrong\n");
     expect(result).toMatchObject({ code: 1 });
     expect(result.err).toContain("Unknown project token");
+  });
+
+  it("creates a project whose token works, without touching the saved login", async () => {
+    const create = ["projects", "create", `CLI ${randomUUID()}`, "--server", server];
+    const before = readFileSync(join(home, ".minivault/config.json"), "utf8");
+    const { code, out } = await minivault(create, `${ADMIN_TOKEN}\n`);
+    expect(code).toBe(0);
+    const token = /^mv_\S+$/m.exec(out)![0];
+    const current = await fetch(`${server}/projects/current`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(current.status).toBe(200);
+    expect(readFileSync(join(home, ".minivault/config.json"), "utf8")).toBe(before);
+    expect((await minivault(create, "wrong\n")).err).toContain("needs the admin token");
   });
 
   it("creates, updates and lists secrets without showing values", async () => {

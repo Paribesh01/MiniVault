@@ -33,6 +33,10 @@ export const createApi = ({ server, token }: Login) => {
   };
 
   return {
+    // Needs the admin token. The answer is the only time the project token is shown.
+    createProject: (name: string) =>
+      call<{ project: { name: string }; token: string }>("POST", "/projects", { name }),
+
     currentProject: () => call<{ project: { name: string } }>("GET", "/projects/current"),
 
     async listSecrets(location: Location, withValues: boolean) {
