@@ -10,6 +10,8 @@ COPY web ./web
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine
+LABEL org.opencontainers.image.source=https://github.com/Paribesh01/MiniVault \
+      org.opencontainers.image.licenses=MIT
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4000
 COPY package.json ./

@@ -225,3 +225,7 @@ docker compose exec db psql -U minivault -c \
 - `minivault login` saves the project token in `~/.minivault/config.json`, readable only by you.
 - `secrets set KEY=value` leaves the value in your shell history.
 - Removing an import leaves a gap in the positions. The order stays correct.
+
+## License
+
+[MIT](LICENSE)

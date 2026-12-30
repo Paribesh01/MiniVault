@@ -3,10 +3,25 @@
   "version": "0.1.0",
   "description": "Command line tool for MiniVault, a small self-hosted secrets manager. Learning project: do not store real secrets in it.",
   "type": "module",
-  "bin": { "minivault": "minivault.mjs" },
-  "files": ["minivault.mjs"],
-  "engines": { "node": ">=22" },
-  "repository": { "type": "git", "url": "git+https://github.com/Paribesh01/MiniVault.git", "directory": "npm" },
-  "publishConfig": { "access": "public" },
-  "scripts": { "prepack": "npm --prefix .. run build:cli" }
+  "bin": {
+    "minivault": "minivault.mjs"
+  },
+  "files": [
+    "minivault.mjs"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Paribesh01/MiniVault.git",
+    "directory": "npm"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "prepack": "npm --prefix .. run build:cli"
+  },
+  "license": "MIT"
 }
