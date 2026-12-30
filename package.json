@@ -2,7 +2,7 @@
   "name": "minivault",
   "version": "0.1.0",
   "private": true,
-  "description": "Learning project inspired by Infisical. Do not store real secrets in it.",
+  "description": "A small secrets manager with a CLI and web page. Learning project: do not store real secrets in it.",
   "type": "module",
   "engines": {
     "node": ">=22"

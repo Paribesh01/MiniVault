@@ -45,7 +45,7 @@ export const App = () => {
       </header>
       {(!selected || adding) && <OpenProjectForm onOpen={open} />}
       {selected && <ProjectView key={selected.project.id} {...selected} />}
-      <footer>Learning project inspired by Infisical. Do not store real secrets in it.</footer>
+      <footer>Learning project. Do not store real secrets in it.</footer>
     </main>
   );
 };

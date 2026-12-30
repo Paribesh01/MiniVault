@@ -1,8 +1,8 @@
 # MiniVault
 
-**Learning project inspired by Infisical. Do not store real secrets in it.**
+**This is a learning project. Do not store real secrets in it.**
 
-MiniVault is a small secrets manager. It stores encrypted secrets per project and environment, and puts them into an app when the app starts. It is not connected to or endorsed by Infisical.
+MiniVault is a small secrets manager. It stores encrypted secrets per project and environment, and puts them into an app when the app starts.
 
 - Projects with `dev`, `staging` and `prod`, and nested folders
 - AES-256-GCM envelope encryption
@@ -89,7 +89,7 @@ flowchart LR
 
 ## The import race
 
-Imports in a folder have an order, and new ones go last. This recreates a real bug, [Infisical #9466](https://github.com/Infisical/infisical/issues/9466).
+Imports in a folder have an order, and new ones go last. That sounds simple, but it breaks when requests arrive at the same moment.
 
 **The simple way** reads the last position and inserts the next one, inside a transaction:
 
