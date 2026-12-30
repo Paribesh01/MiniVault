@@ -21,7 +21,8 @@
     "start": "node dist/server/index.js",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "test": "vitest run",
-    "race": "tsx scripts/race.ts"
+    "race": "tsx scripts/race.ts",
+    "build:cli": "esbuild src/cli/index.ts --bundle --platform=node --target=node22 --format=esm --outfile=npm/minivault.mjs --log-level=warning"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
@@ -37,6 +38,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "esbuild": "^0.28.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tsx": "^4.23.18",
