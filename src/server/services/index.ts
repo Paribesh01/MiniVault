@@ -1,3 +1,4 @@
+import { auditDALFactory } from "../dal/audit-dal.js";
 import { environmentDALFactory } from "../dal/environment-dal.js";
 import { folderDALFactory } from "../dal/folder-dal.js";
 import { importDALFactory } from "../dal/import-dal.js";
@@ -5,6 +6,7 @@ import { projectDALFactory } from "../dal/project-dal.js";
 import { secretDALFactory, secretVersionDALFactory } from "../dal/secret-dal.js";
 import { tokenDALFactory } from "../dal/token-dal.js";
 import type { Db } from "../db/connection.js";
+import { auditServiceFactory } from "./audit-service.js";
 import { authServiceFactory } from "./auth-service.js";
 import { folderServiceFactory } from "./folder-service.js";
 import { importServiceFactory } from "./import-service.js";
@@ -24,8 +26,15 @@ export const createServices = (db: Db, { masterKey, adminToken }: ServiceConfig)
   const importDAL = importDALFactory(db);
   const tokenDAL = tokenDALFactory(db);
 
+  const audit = auditServiceFactory({ auditDAL: auditDALFactory(db), folderDAL });
   const auth = authServiceFactory({ tokenDAL, adminToken });
-  const tokens = tokenServiceFactory({ db, tokenDAL, projectDAL, environmentDAL });
+  const tokens = tokenServiceFactory({
+    db,
+    tokenDAL,
+    projectDAL,
+    environmentDAL,
+    auditService: audit,
+  });
   const projects = projectServiceFactory({
     db,
     masterKey,
@@ -33,9 +42,10 @@ export const createServices = (db: Db, { masterKey, adminToken }: ServiceConfig)
     environmentDAL,
     folderDAL,
     tokenService: tokens,
+    auditService: audit,
   });
 
-  const folders = folderServiceFactory({ environmentDAL, folderDAL });
+  const folders = folderServiceFactory({ db, environmentDAL, folderDAL, auditService: audit });
   const secrets = secretServiceFactory({
     db,
     secretDAL,
@@ -44,10 +54,17 @@ export const createServices = (db: Db, { masterKey, adminToken }: ServiceConfig)
     folderDAL,
     folderService: folders,
     projectService: projects,
+    auditService: audit,
   });
-  const imports = importServiceFactory({ db, importDAL, folderDAL, folderService: folders });
+  const imports = importServiceFactory({
+    db,
+    importDAL,
+    folderDAL,
+    folderService: folders,
+    auditService: audit,
+  });
 
-  return { auth, tokens, projects, folders, secrets, imports };
+  return { auth, audit, tokens, projects, folders, secrets, imports };
 };
 
 export type Services = ReturnType<typeof createServices>;

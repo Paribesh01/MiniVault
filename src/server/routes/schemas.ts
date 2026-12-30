@@ -75,3 +75,12 @@ export const createTokenBody = z.object({
   access: z.enum(["read", "write", "owner"]),
   env: slug.optional(),
 });
+
+export const listAuditQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  before: z
+    .string()
+    .regex(/^\d{1,18}$/, "must be an event id")
+    .optional(),
+  key: secretKey.optional(),
+});

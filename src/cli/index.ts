@@ -97,6 +97,21 @@ tokens
     console.log(`Cancelled "${name}". Change any secrets it could read if it was leaked.`);
   });
 
+program
+  .command("audit")
+  .description("Show who did what, newest first (needs an owner token)")
+  .option("--key <KEY>", "only events about this secret")
+  .option("--limit <number>", "how many events to show, up to 200", "50")
+  .action(async (options: { limit: string; key?: string }) => {
+    const events = await createApi(readLogin()).listAudit(options);
+    if (events.length === 0) return console.log("Nothing recorded yet");
+    for (const { at, token, action, env, path, keys, detail } of events) {
+      const place = env && `${env}:${path}`;
+      const parts = [new Date(at).toLocaleString(), token, action, place, keys.join(", "), detail];
+      console.log(parts.filter(Boolean).join("  "));
+    }
+  });
+
 const secrets = program.command("secrets").description("Set and list secrets");
 
 withLocation(secrets.command("set <KEY=value>"))

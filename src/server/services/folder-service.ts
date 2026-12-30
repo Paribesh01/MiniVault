@@ -1,13 +1,20 @@
 import type { EnvironmentDAL } from "../dal/environment-dal.js";
 import type { Folder, FolderDAL } from "../dal/folder-dal.js";
+import type { Db } from "../db/connection.js";
 import { conflict, forbidden, isUniqueViolation, notFound } from "../lib/errors.js";
+import type { AuditService } from "./audit-service.js";
 import type { Actor } from "./auth-service.js";
 
 export type FolderLocation = { env: string; path: string };
 
-type Deps = { environmentDAL: EnvironmentDAL; folderDAL: FolderDAL };
+type Deps = {
+  db: Db;
+  environmentDAL: EnvironmentDAL;
+  folderDAL: FolderDAL;
+  auditService: AuditService;
+};
 
-export const folderServiceFactory = ({ environmentDAL, folderDAL }: Deps) => {
+export const folderServiceFactory = ({ db, environmentDAL, folderDAL, auditService }: Deps) => {
   // Walks from the root folder down, one name at a time.
   const resolve = async (actor: Actor, { env, path }: FolderLocation): Promise<Folder> => {
     if (actor.environmentId && env !== actor.token.environment_slug) {
@@ -30,10 +37,13 @@ export const folderServiceFactory = ({ environmentDAL, folderDAL }: Deps) => {
     async create(actor: Actor, input: FolderLocation & { name: string }): Promise<Folder> {
       const parent = await resolve(actor, input);
       try {
-        return await folderDAL.create({
-          environmentId: parent.environment_id,
-          parentId: parent.id,
-          name: input.name,
+        return await db.transaction(async (tx) => {
+          const folder = await folderDAL.create(
+            { environmentId: parent.environment_id, parentId: parent.id, name: input.name },
+            tx,
+          );
+          await auditService.record(actor, "folder.create", { folderId: folder.id }, tx);
+          return folder;
         });
       } catch (error) {
         if (isUniqueViolation(error, "folders_parent_name_unique")) {

@@ -19,14 +19,14 @@ export const tokenRoutes = (app: FastifyInstance, { auth, tokens }: Services) =>
   });
 
   app.post("/tokens", async (request, reply) => {
-    const { projectId } = await auth.authorize(bearerToken(request), "owner");
-    const token = await tokens.create(projectId, createTokenBody.parse(request.body));
+    const actor = await auth.authorize(bearerToken(request), "owner");
+    const token = await tokens.create(actor, createTokenBody.parse(request.body));
     return reply.status(201).send({ token });
   });
 
   app.delete("/tokens/:id", async (request, reply) => {
-    const { projectId } = await auth.authorize(bearerToken(request), "owner");
-    await tokens.cancel(projectId, idParams.parse(request.params).id);
+    const actor = await auth.authorize(bearerToken(request), "owner");
+    await tokens.cancel(actor, idParams.parse(request.params).id);
     return reply.status(204).send();
   });
 };

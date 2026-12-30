@@ -38,12 +38,13 @@ export const importDALFactory = (db: Db) => ({
       .orderBy("position");
   },
 
-  async delete(id: string, scope: Scope): Promise<boolean> {
-    const deleted = await db("secret_imports")
+  async delete(id: string, scope: Scope, tx: Tx): Promise<SecretImport | undefined> {
+    const [deleted] = await tx("secret_imports")
       .where({ id })
       .whereIn("destination_folder_id", foldersInScope(db, scope))
-      .delete();
-    return deleted > 0;
+      .delete()
+      .returning("*");
+    return deleted;
   },
 });
 

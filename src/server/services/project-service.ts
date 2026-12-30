@@ -4,6 +4,7 @@ import type { ProjectDAL } from "../dal/project-dal.js";
 import type { Db } from "../db/connection.js";
 import { decrypt, encrypt, generateKey } from "../lib/crypto.js";
 import { badRequest, conflict, isUniqueViolation, notFound } from "../lib/errors.js";
+import type { AuditService } from "./audit-service.js";
 import type { Actor } from "./auth-service.js";
 import type { TokenService } from "./token-service.js";
 
@@ -20,6 +21,7 @@ type Deps = {
   environmentDAL: EnvironmentDAL;
   folderDAL: FolderDAL;
   tokenService: TokenService;
+  auditService: AuditService;
 };
 
 const slugify = (name: string) =>
@@ -29,7 +31,8 @@ const slugify = (name: string) =>
     .replace(/^-+|-+$/g, "");
 
 export const projectServiceFactory = (deps: Deps) => {
-  const { db, masterKey, projectDAL, environmentDAL, folderDAL, tokenService } = deps;
+  const { db, masterKey, projectDAL, environmentDAL, folderDAL, tokenService, auditService } =
+    deps;
 
   const getProject = async (projectId: string) => {
     const project = await projectDAL.findById(projectId);
@@ -59,6 +62,8 @@ export const projectServiceFactory = (deps: Deps) => {
             tx,
           );
           const token = await tokenService.issueOwner(project.id, tx);
+          const admin = { projectId: project.id, token: { name: "Admin token" } };
+          await auditService.record(admin, "project.create", { detail: `"${project.name}"` }, tx);
           return { project, environments, token };
         });
       } catch (error) {

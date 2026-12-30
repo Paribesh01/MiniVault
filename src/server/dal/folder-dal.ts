@@ -13,8 +13,11 @@ export const folderDALFactory = (db: Db) => ({
     await tx("folders").insert(environmentIds.map((id) => ({ environment_id: id, name: "/" })));
   },
 
-  async create(data: { environmentId: string; parentId: string; name: string }): Promise<Folder> {
-    const [folder] = await db("folders")
+  async create(
+    data: { environmentId: string; parentId: string; name: string },
+    tx: Tx,
+  ): Promise<Folder> {
+    const [folder] = await tx("folders")
       .insert({ environment_id: data.environmentId, parent_id: data.parentId, name: data.name })
       .returning("*");
     return folder;
@@ -32,8 +35,8 @@ export const folderDALFactory = (db: Db) => ({
   },
 
   // Where each folder lives, such as { env: "dev", path: "/api/payments" }.
-  async findLocations(ids: string[]): Promise<Map<string, { env: string; path: string }>> {
-    const { rows } = await db.raw(
+  async findLocations(ids: string[], tx?: Tx): Promise<Map<string, { env: string; path: string }>> {
+    const { rows } = await (tx ?? db).raw(
       `WITH RECURSIVE walk AS (
          SELECT id AS start_id, environment_id, parent_id, '' AS path, name
          FROM folders WHERE id = ANY(?)

@@ -114,6 +114,10 @@ describe("CLI", () => {
     expect(set.err).toContain("needs a token with write access");
     await minivault(["login", "--server", server], `${project.token}\n`);
 
+    const audit = await minivault(["audit", "--key", "GREETING"]);
+    expect(audit.out).toMatch(/Ram's laptop  secret\.read  dev:\/  GREETING/);
+    expect(audit.out).not.toContain("hello=world");
+
     expect((await minivault(["tokens", "cancel", "Ram's laptop"])).code).toBe(0);
     expect((await minivault(["login", "--server", server], `${token}\n`)).code).toBe(1);
     expect((await minivault(["tokens", "cancel", "nobody"])).err).toContain("no token named");

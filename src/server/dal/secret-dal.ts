@@ -60,8 +60,13 @@ export const secretDALFactory = (db: Db) => {
       return secret;
     },
 
-    async delete(id: string, scope: Scope): Promise<boolean> {
-      return (await db("secrets").where({ id }).modify(inScope(scope)).delete()) > 0;
+    async delete(id: string, scope: Scope, tx: Tx): Promise<Secret | undefined> {
+      const [secret] = await tx("secrets")
+        .where({ id })
+        .modify(inScope(scope))
+        .delete()
+        .returning("*");
+      return secret;
     },
   };
 };

@@ -6,6 +6,7 @@ import { ZodError } from "zod";
 import type { Db } from "./db/connection.js";
 import { DecryptionError } from "./lib/crypto.js";
 import { AppError } from "./lib/errors.js";
+import { auditRoutes } from "./routes/audit-routes.js";
 import { folderRoutes } from "./routes/folder-routes.js";
 import { importRoutes } from "./routes/import-routes.js";
 import { projectRoutes } from "./routes/project-routes.js";
@@ -54,6 +55,7 @@ export const buildApp = ({ db, logger = false, ...config }: Options) => {
   secretRoutes(app, services);
   importRoutes(app, services);
   tokenRoutes(app, services);
+  auditRoutes(app, services);
 
   if (existsSync(webRoot)) {
     app.register(fastifyStatic, {

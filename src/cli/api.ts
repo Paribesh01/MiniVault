@@ -12,6 +12,16 @@ export type Secret = {
 export type Import = { source: Location; hidden: boolean };
 export type Token = { id: string; name: string; access: string; env: string | null };
 
+export type AuditEvent = {
+  at: string;
+  token: string;
+  action: string;
+  env: string | null;
+  path: string | null;
+  keys: string[];
+  detail: string | null;
+};
+
 export const createApi = ({ server, token }: Login) => {
   const call = async <T>(method: string, path: string, body?: object): Promise<T> => {
     let response: Response;
@@ -42,6 +52,10 @@ export const createApi = ({ server, token }: Login) => {
       call<{ project: { name: string }; token: string }>("POST", "/projects", { name }),
 
     currentProject: () => call<{ project: { name: string }; token: Token }>("GET", "/projects/current"),
+
+    listAudit: async (options: { limit: string; key?: string }) =>
+      (await call<{ events: AuditEvent[] }>("GET", `/audit?${new URLSearchParams(options)}`))
+        .events,
 
     listTokens: async () => (await call<{ tokens: Token[] }>("GET", "/tokens")).tokens,
 
