@@ -87,40 +87,6 @@ flowchart LR
 
 **What if the master key has to change?** Decrypt each project key with the old master key and encrypt it with the new one. That is one small row per project, and no secret has to be touched. If the old key *leaked* and someone also has the database, they can already read the project keys, so those and the secrets themselves need replacing too. MiniVault has no command for this. Losing the master key means losing every secret.
 
-## The import race
-
-Imports in a folder have an order, and new ones go last. That sounds simple, but it breaks when requests arrive at the same moment.
-
-**The simple way** reads the last position and inserts the next one, inside a transaction:
-
-```ts
-const last = await importDAL.findLastPosition(destination.id, tx);
-return importDAL.create({ ..., position: last + 1 }, tx);
-```
-
-**What breaks:** with 20 imports at the same moment, 16 to 19 of them failed in each run. The error was `duplicate key value violates unique constraint "secret_imports_position_unique"`, returned as a 500.
-
-**Why:** the first line is the problem. Two requests can both read "the last position is 3" before either has saved, so both insert 4. The unique rule accepts one and rejects the other.
-
-**Why the transaction doesn't help:** a transaction makes its changes succeed or fail together. It doesn't make others wait. In Postgres's default mode, Read Committed, a plain read takes no lock that stops another transaction from reading the same rows.
-
-**The fix** is to lock the destination folder's row before reading. The second request waits until the first has committed, and then reads the new last position.
-
-`npm run race` compares the options, with 20 imports at once in every round:
-
-| Option | Failed imports | Failed when folders import each other |
-| --- | --- | --- |
-| No lock | 947 of 1000 | 0 of 200 |
-| Advisory lock | 0 of 1000 | 0 of 200 |
-| Row lock, `FOR UPDATE` | 0 of 1000 | **100 of 200** |
-| Row lock, `FOR NO KEY UPDATE` | 0 of 1000 | 0 of 200 |
-
-**Why `FOR UPDATE` is not enough here:** inserting an import also makes Postgres check that the source folder exists, which takes a small lock on *that* folder's row. `FOR UPDATE` blocks it. If A imports B while B imports A, each holds its own folder and waits for the other: a deadlock. `FOR NO KEY UPDATE` still makes imports into the same folder wait, but lets that check through.
-
-**Why not the advisory lock?** It works too. But it locks a number that only this code knows the meaning of, while the row lock is on the folder itself and also shows whether the folder still exists.
-
-The [race test](test/import-race.test.ts) runs 50 times in a row on every `npm test`. Every import has to succeed, with positions 1 to 20 and no gaps.
-
 ## API
 
 Send `Authorization: Bearer <token>`. `POST /projects` needs the admin token, and everything else needs a project token.
@@ -148,7 +114,6 @@ npm run dev        # server, restarts on changes
 npm run dev:web    # web page with live reload
 npm test           # uses its own database, minivault_test
 npm run typecheck
-npm run race       # the comparison above, about 20 seconds
 ```
 
 To see that the database only holds encrypted values:

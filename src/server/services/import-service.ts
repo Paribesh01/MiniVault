@@ -16,7 +16,7 @@ export const importServiceFactory = ({ db, importDAL, folderDAL, folderService }
     try {
       return await db.transaction(async (tx) => {
         // Without this lock, two requests can read the same last position and
-        // both try to insert the next one. The README explains the race.
+        // both try to insert the next one.
         if (!(await folderDAL.lock(destination.id, tx))) throw notFound("Folder");
         const last = await importDAL.findLastPosition(destination.id, tx);
         return importDAL.create(
