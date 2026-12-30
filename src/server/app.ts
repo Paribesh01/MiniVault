@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import type { Db } from "./db/connection.js";
 import { DecryptionError } from "./lib/crypto.js";
 import { AppError } from "./lib/errors.js";
+import { folderRoutes } from "./routes/folder-routes.js";
 import { projectRoutes } from "./routes/project-routes.js";
 import { createServices, type ServiceConfig } from "./services/index.js";
 
@@ -40,6 +41,7 @@ export const buildApp = ({ db, logger = false, ...config }: Options) => {
   });
 
   projectRoutes(app, services);
+  folderRoutes(app, services);
 
   return app;
 };

@@ -4,6 +4,7 @@ import { projectDALFactory } from "../dal/project-dal.js";
 import { tokenDALFactory } from "../dal/token-dal.js";
 import type { Db } from "../db/connection.js";
 import { authServiceFactory } from "./auth-service.js";
+import { folderServiceFactory } from "./folder-service.js";
 import { projectServiceFactory } from "./project-service.js";
 
 export type ServiceConfig = { masterKey: Buffer; adminToken: string };
@@ -25,7 +26,9 @@ export const createServices = (db: Db, { masterKey, adminToken }: ServiceConfig)
     authService: auth,
   });
 
-  return { auth, projects };
+  const folders = folderServiceFactory({ environmentDAL, folderDAL });
+
+  return { auth, projects, folders };
 };
 
 export type Services = ReturnType<typeof createServices>;
