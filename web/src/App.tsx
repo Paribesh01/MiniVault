@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useMemo, useState } from "react";
-import { createApi, type Environment, type Project } from "./api";
+import { createApi, type Environment, type Project, type TokenInfo } from "./api";
 import { SecretList } from "./SecretList";
 
 type OpenProject = { token: string; project: Project };
@@ -44,7 +44,7 @@ export const App = () => {
         )}
       </header>
       {(!selected || adding) && <OpenProjectForm onOpen={open} />}
-      {selected && <ProjectView key={selected.project.id} {...selected} />}
+      {selected && <ProjectView key={selected.token} {...selected} />}
       <footer>Learning project. Do not store real secrets in it.</footer>
     </main>
   );
@@ -57,7 +57,8 @@ const OpenProjectForm = ({ onOpen }: { onOpen: (project: OpenProject) => void })
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     try {
-      onOpen({ token: token.trim(), project: await createApi(token.trim()).project() });
+      const { project } = await createApi(token.trim()).current();
+      onOpen({ token: token.trim(), project });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -87,12 +88,21 @@ const OpenProjectForm = ({ onOpen }: { onOpen: (project: OpenProject) => void })
 const ProjectView = ({ token, project }: OpenProject) => {
   const api = useMemo(() => createApi(token), [token]);
   const [environments, setEnvironments] = useState<Environment[]>([]);
-  const [env, setEnv] = useState("dev");
+  const [access, setAccess] = useState<TokenInfo["access"]>();
+  const [env, setEnv] = useState<string>();
   const [path, setPath] = useState("/");
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api.environments(project.id).then(setEnvironments, (e: Error) => setError(e.message));
+    Promise.all([api.current(), api.environments(project.id)]).then(
+      ([{ token }, found]) => {
+        setAccess(token.access);
+        setEnvironments(found);
+        // A limited token only gets its own environment here.
+        setEnv(found[0]?.slug);
+      },
+      (e: Error) => setError(e.message),
+    );
   }, [api, project.id]);
 
   return (
@@ -119,7 +129,15 @@ const ProjectView = ({ token, project }: OpenProject) => {
       </div>
       {error && <p role="alert">{error}</p>}
       {/* The key starts fresh for each place, so a revealed value never carries over. */}
-      <SecretList key={`${env}:${path}`} api={api} env={env} path={path} />
+      {env && access && (
+        <SecretList
+          key={`${env}:${path}`}
+          api={api}
+          env={env}
+          path={path}
+          canWrite={access !== "read"}
+        />
+      )}
     </>
   );
 };

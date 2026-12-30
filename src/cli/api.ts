@@ -9,6 +9,9 @@ export type Secret = {
   importedFrom: Location | null;
 };
 
+export type Import = { source: Location; hidden: boolean };
+export type Token = { id: string; name: string; access: string; env: string | null };
+
 export const createApi = ({ server, token }: Login) => {
   const call = async <T>(method: string, path: string, body?: object): Promise<T> => {
     let response: Response;
@@ -28,6 +31,7 @@ export const createApi = ({ server, token }: Login) => {
       | (T & { message?: string })
       | undefined;
     if (!response.ok) throw new Error(data?.message ?? `The server answered ${response.status}`);
+    if (response.status === 204) return undefined as T;
     if (!data) throw new Error(`${server} does not look like a MiniVault server`);
     return data;
   };
@@ -37,11 +41,18 @@ export const createApi = ({ server, token }: Login) => {
     createProject: (name: string) =>
       call<{ project: { name: string }; token: string }>("POST", "/projects", { name }),
 
-    currentProject: () => call<{ project: { name: string } }>("GET", "/projects/current"),
+    currentProject: () => call<{ project: { name: string }; token: Token }>("GET", "/projects/current"),
 
-    async listSecrets(location: Location, withValues: boolean) {
+    listTokens: async () => (await call<{ tokens: Token[] }>("GET", "/tokens")).tokens,
+
+    createToken: async (input: { name: string; access: string; env?: string }) =>
+      (await call<{ token: string }>("POST", "/tokens", input)).token,
+
+    cancelToken: (id: string) => call<void>("DELETE", `/tokens/${id}`),
+
+    listSecrets(location: Location, withValues: boolean) {
       const query = new URLSearchParams({ ...location, values: String(withValues) });
-      return (await call<{ secrets: Secret[] }>("GET", `/secrets?${query}`)).secrets;
+      return call<{ secrets: Secret[]; imports: Import[] }>("GET", `/secrets?${query}`);
     },
 
     createSecret: (location: Location, key: string, value: string) =>

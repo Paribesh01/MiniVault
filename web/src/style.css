@@ -30,6 +30,7 @@ label { color: var(--muted); }
 .toolbar { justify-content: space-between; }
 .grow { flex: 1; min-width: 180px; }
 .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; }
+.note { margin: 0; color: var(--muted); }
 .empty { margin: 0; padding: 24px; color: var(--muted); }
 form.card > label { display: block; margin-bottom: 8px; }
 

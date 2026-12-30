@@ -84,6 +84,27 @@ minivault secrets set DATABASE_URL=postgres://app:pw@db.internal/shop --env dev
 minivault run --env dev -- npm start
 ```
 
+## Tokens
+
+A project starts with one **owner** token. Use it to make a separate token for each person and app, with only the access they need:
+
+```sh
+minivault tokens create "Live app" --env prod                     # can only read prod
+minivault tokens create "Ram's laptop" --access write --env dev   # can read and change dev
+minivault tokens list
+minivault tokens cancel "Ram's laptop"                            # stops working at once
+```
+
+| Access | Can do |
+| --- | --- |
+| `read` (default) | See secrets |
+| `write` | Also create, change and delete them |
+| `owner` | Also create and cancel tokens. Always works in every environment |
+
+A token for one environment never sees another one's secrets. If `dev` imports from `prod`, a `dev` token gets everything except the `prod` secrets, and a message saying they were left out.
+
+Cancelling a token doesn't take back what it already read. If it leaked, change those secrets too.
+
 ## How it fits together
 
 ```mermaid
@@ -127,7 +148,7 @@ flowchart LR
 
 ## API
 
-Send `Authorization: Bearer <token>`. `POST /projects` needs the admin token, and everything else needs a project token.
+Send `Authorization: Bearer <token>`. `POST /projects` needs the admin token, and everything else needs a project token. A token without enough access gets a 403.
 
 | Method | Path | Input |
 | --- | --- | --- |
@@ -142,6 +163,9 @@ Send `Authorization: Bearer <token>`. `POST /projects` needs the admin token, an
 | POST | `/secrets/:id/rollback` | `version` |
 | POST | `/imports` | `env`, `path`, `sourceEnv`, `sourcePath` |
 | DELETE | `/imports/:id` | |
+| GET | `/tokens` | owner only |
+| POST | `/tokens` | owner only: `name`, `access`, optional `env` |
+| DELETE | `/tokens/:id` | owner only |
 
 Bad requests get a 4xx with a clear message. A stored value that fails its integrity check gets a 500 with the code `DECRYPTION_FAILED`, because the request was fine and the data was not.
 
@@ -164,7 +188,7 @@ docker compose exec db psql -U minivault -c \
 
 ## Known limits
 
-- No users, roles, audit log, rate limits or key rotation, and the server speaks plain HTTP on localhost only.
+- No user accounts, audit log, rate limits or key rotation, and the server speaks plain HTTP on localhost only.
 - Someone who can write to the database could swap two encrypted values of the same project unnoticed. Binding each value to its secret with GCM's "additional data" would prevent that.
 - `minivault login` saves the project token in `~/.minivault/config.json`, readable only by you.
 - `secrets set KEY=value` leaves the value in your shell history.

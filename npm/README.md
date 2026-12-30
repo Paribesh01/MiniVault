@@ -16,4 +16,12 @@ minivault secrets list --env dev
 minivault run --env dev -- npm start
 ```
 
+Give each person and app its own limited token:
+
+```sh
+minivault tokens create "Live app" --env prod   # read-only unless you add --access write
+minivault tokens list
+minivault tokens cancel "Live app"
+```
+
 If the server is not at `http://localhost:4000`, add `--server <url>` to `projects create` and `login`.

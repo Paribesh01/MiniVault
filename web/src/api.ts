@@ -1,5 +1,7 @@
 export type Location = { env: string; path: string };
 export type Project = { id: string; name: string };
+export type TokenInfo = { access: "read" | "write" | "owner"; env: string | null };
+export type Import = { id: string; source: Location; hidden: boolean };
 export type Environment = { id: string; name: string; slug: string };
 export type Secret = {
   id: string;
@@ -28,13 +30,15 @@ export const createApi = (token: string) => {
   };
 
   return {
-    project: async () => (await call<{ project: Project }>("GET", "/projects/current")).project,
+    current: () => call<{ project: Project; token: TokenInfo }>("GET", "/projects/current"),
     environments: async (projectId: string) =>
       (await call<{ environments: Environment[] }>("GET", `/projects/${projectId}/environments`))
         .environments,
-    list: async (location: Location) =>
-      (await call<{ secrets: Secret[] }>("GET", `/secrets?${new URLSearchParams(location)}`))
-        .secrets,
+    list: (location: Location) =>
+      call<{ secrets: Secret[]; imports: Import[] }>(
+        "GET",
+        `/secrets?${new URLSearchParams(location)}`,
+      ),
     reveal: async (id: string) =>
       (await call<{ secret: Secret }>("GET", `/secrets/${id}`)).secret.value!,
     create: (location: Location, key: string, value: string) =>

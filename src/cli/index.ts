@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { Command } from "commander";
-import { createApi } from "./api.js";
+import { Command, Option } from "commander";
+import { createApi, type Import, type Token } from "./api.js";
 import { readLogin, saveLogin } from "./login-file.js";
 import { askHidden } from "./prompt.js";
 import { runWithSecrets } from "./run.js";
@@ -18,6 +18,17 @@ const withLocation = (command: Command) =>
     .requiredOption("--env <env>", "environment: dev, staging or prod")
     .option("--path <path>", "folder path", "/");
 
+const describeAccess = ({ access, env }: Pick<Token, "access" | "env">) =>
+  `${access} access to ${env ?? "every environment"}`;
+
+const warnAboutHidden = (imports: Import[]) => {
+  for (const { source } of imports.filter((i) => i.hidden)) {
+    console.error(
+      `minivault: left out the secrets from ${source.env}:${source.path}, your token can't read them`,
+    );
+  }
+};
+
 const checkServer = (server: string) => {
   if (!URL.canParse(server) || !/^https?:$/.test(new URL(server).protocol)) {
     throw new Error(`"${server}" is not a valid address. Example: http://localhost:4000`);
@@ -31,8 +42,8 @@ program
   .action(async ({ server }: { server: string }) => {
     checkServer(server);
     const login = { server, token: await askHidden("Project token: ") };
-    const { project } = await createApi(login).currentProject();
-    console.log(`Logged in to ${project.name}. Saved to ${saveLogin(login)}`);
+    const { project, token } = await createApi(login).currentProject();
+    console.log(`Logged in to ${project.name} with ${describeAccess(token)}. Saved to ${saveLogin(login)}`);
   });
 
 program
@@ -49,6 +60,43 @@ program
     console.log('Keep it safe, then run "minivault login" and paste it.');
   });
 
+const tokens = program.command("tokens").description("Manage tokens (needs an owner token)");
+
+tokens
+  .command("create <name>")
+  .description('Create a token, for example: tokens create "Ram\'s laptop" --env dev')
+  .addOption(
+    new Option("--access <level>", "read: see secrets, write: change them, owner: manage tokens")
+      .choices(["read", "write", "owner"])
+      .default("read"),
+  )
+  .option("--env <env>", "limit it to one environment")
+  .action(async (name: string, options: { access: string; env?: string }) => {
+    const token = await createApi(readLogin()).createToken({ name, ...options });
+    const access = describeAccess({ access: options.access, env: options.env ?? null });
+    console.log(`Created "${name}" with ${access}. Shown only this once:\n\n${token}\n`);
+  });
+
+tokens
+  .command("list")
+  .description("Show token names and what each one can do")
+  .action(async () => {
+    const found = await createApi(readLogin()).listTokens();
+    const width = Math.max(...found.map((t) => t.name.length));
+    for (const token of found) console.log(`${token.name.padEnd(width)}  ${describeAccess(token)}`);
+  });
+
+tokens
+  .command("cancel <name>")
+  .description("Stop a token from working")
+  .action(async (name: string) => {
+    const api = createApi(readLogin());
+    const token = (await api.listTokens()).find((t) => t.name === name);
+    if (!token) throw new Error(`There is no token named "${name}"`);
+    await api.cancelToken(token.id);
+    console.log(`Cancelled "${name}". Change any secrets it could read if it was leaked.`);
+  });
+
 const secrets = program.command("secrets").description("Set and list secrets");
 
 withLocation(secrets.command("set <KEY=value>"))
@@ -60,7 +108,7 @@ withLocation(secrets.command("set <KEY=value>"))
 
     const api = createApi(readLogin());
     // An imported secret belongs to another folder, so setting it here creates an override.
-    const existing = (await api.listSecrets(location, false)).find(
+    const existing = (await api.listSecrets(location, false)).secrets.find(
       (s) => s.key === key && !s.importedFrom,
     );
     const { secret } = existing
@@ -72,7 +120,8 @@ withLocation(secrets.command("set <KEY=value>"))
 withLocation(secrets.command("list"))
   .description("Show key names, with values hidden")
   .action(async (location: LocationOptions) => {
-    const found = await createApi(readLogin()).listSecrets(location, false);
+    const { secrets: found, imports } = await createApi(readLogin()).listSecrets(location, false);
+    warnAboutHidden(imports);
     if (found.length === 0) return console.log("No secrets here yet");
     const width = Math.max(...found.map((s) => s.key.length));
     for (const { key, version, importedFrom: from } of found) {
@@ -85,7 +134,8 @@ withLocation(program.command("run <command...>"))
   .description("Run an app with its secrets: minivault run --env dev -- npm start")
   .passThroughOptions()
   .action(async (command: string[], location: LocationOptions) => {
-    const found = await createApi(readLogin()).listSecrets(location, true);
+    const { secrets: found, imports } = await createApi(readLogin()).listSecrets(location, true);
+    warnAboutHidden(imports);
     console.error(`minivault: starting with ${found.length} secrets from ${location.env}`);
     process.exitCode = await runWithSecrets(
       command,

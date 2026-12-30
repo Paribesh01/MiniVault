@@ -49,7 +49,7 @@ describe("CLI", () => {
   it("refuses a wrong token", async () => {
     const result = await minivault(["login", "--server", server], "wrong\n");
     expect(result).toMatchObject({ code: 1 });
-    expect(result.err).toContain("Unknown project token");
+    expect(result.err).toContain("Unknown or cancelled project token");
   });
 
   it("creates a project whose token works, without touching the saved login", async () => {
@@ -93,6 +93,30 @@ describe("CLI", () => {
       join(".minivault", "config.json"),
     ]);
     expect(readFileSync(join(home, ".minivault/config.json"), "utf8")).not.toContain("hello");
+  });
+
+  it("creates, lists and cancels limited tokens", async () => {
+    await project.api("POST", "/imports", { env: "dev", sourceEnv: "staging" });
+    const create = ["tokens", "create", "Ram's laptop", "--env", "dev"];
+    const { out } = await minivault(create);
+    expect(out).toContain("read access to dev");
+    const token = /^mv_\S+$/m.exec(out)![0];
+    expect((await minivault(["tokens", "list"])).out).toMatch(/Ram's laptop\s+read access to dev/);
+
+    // Log in as Ram, look around, then log back in as the owner.
+    const asRam = await minivault(["login", "--server", server], `${token}\n`);
+    expect(asRam.out).toContain("read access to dev");
+    const run = await minivault(["run", "--env", "dev", "--", ...printEnv("GREETING")]);
+    expect(run.out).toBe("hello=world\n");
+    expect(run.err).toContain("left out the secrets from staging:/");
+    const set = await minivault(["secrets", "set", "A=b", "--env", "dev"]);
+    expect(set).toMatchObject({ code: 1 });
+    expect(set.err).toContain("needs a token with write access");
+    await minivault(["login", "--server", server], `${project.token}\n`);
+
+    expect((await minivault(["tokens", "cancel", "Ram's laptop"])).code).toBe(0);
+    expect((await minivault(["login", "--server", server], `${token}\n`)).code).toBe(1);
+    expect((await minivault(["tokens", "cancel", "nobody"])).err).toContain("no token named");
   });
 
   it("passes the exit code back", async () => {

@@ -1,25 +1,37 @@
 import { type FormEvent, Fragment, useCallback, useEffect, useState } from "react";
-import type { Api, Location, Secret, Version } from "./api";
+import type { Api, Import, Location, Secret, Version } from "./api";
 
 const HIDDEN = "••••••••";
 
-export const SecretList = ({ api, env, path }: { api: Api } & Location) => {
-  const [secrets, setSecrets] = useState<Secret[]>();
+type ListProps = { api: Api; canWrite: boolean } & Location;
+
+export const SecretList = ({ api, env, path, canWrite }: ListProps) => {
+  const [found, setFound] = useState<{ secrets: Secret[]; imports: Import[] }>();
   const [error, setError] = useState("");
 
   const reload = useCallback(
-    () => api.list({ env, path }).then(setSecrets, (e: Error) => setError(e.message)),
+    () => api.list({ env, path }).then(setFound, (e: Error) => setError(e.message)),
     [api, env, path],
   );
   useEffect(() => void reload(), [reload]);
 
   if (error) return <p role="alert">{error}</p>;
-  if (!secrets) return <p>Loading…</p>;
+  if (!found) return <p>Loading…</p>;
+  const { secrets, imports } = found;
   return (
     <>
+      {!canWrite && <p className="note">This token is read-only.</p>}
+      {imports
+        .filter((i) => i.hidden)
+        .map(({ id, source }) => (
+          <p key={id} className="note">
+            Secrets imported from {source.env}:{source.path} are left out, because this token can't
+            read them.
+          </p>
+        ))}
       <div className="card table">
         {secrets.length === 0 ? (
-          <p className="empty">No secrets here yet. Add the first one below.</p>
+          <p className="empty">No secrets here yet.{canWrite && " Add the first one below."}</p>
         ) : (
           <table>
             <thead>
@@ -39,6 +51,7 @@ export const SecretList = ({ api, env, path }: { api: Api } & Location) => {
                   key={`${secret.id}:${secret.version}`}
                   api={api}
                   secret={secret}
+                  canEdit={canWrite && !secret.importedFrom}
                   onChange={reload}
                 />
               ))}
@@ -46,14 +59,14 @@ export const SecretList = ({ api, env, path }: { api: Api } & Location) => {
           </table>
         )}
       </div>
-      <AddSecret api={api} location={{ env, path }} onAdd={reload} />
+      {canWrite && <AddSecret api={api} location={{ env, path }} onAdd={reload} />}
     </>
   );
 };
 
-type RowProps = { api: Api; secret: Secret; onChange: () => void };
+type RowProps = { api: Api; secret: Secret; canEdit: boolean; onChange: () => void };
 
-const SecretRow = ({ api, secret, onChange }: RowProps) => {
+const SecretRow = ({ api, secret, canEdit, onChange }: RowProps) => {
   const [value, setValue] = useState<string>();
   const [draft, setDraft] = useState<string>();
   const [versions, setVersions] = useState<Version[]>();
@@ -106,7 +119,7 @@ const SecretRow = ({ api, secret, onChange }: RowProps) => {
             <>
               <button onClick={toggleValue}>{value === undefined ? "Reveal" : "Hide"}</button>
               {/* An imported secret is edited in the folder it comes from. */}
-              {!secret.importedFrom && <button onClick={edit}>Edit</button>}
+              {canEdit && <button onClick={edit}>Edit</button>}
               <button aria-expanded={!!versions} onClick={toggleVersions}>
                 Versions
               </button>
@@ -127,12 +140,12 @@ const SecretRow = ({ api, secret, onChange }: RowProps) => {
           version={version}
           isCurrent={version.version === secret.version}
           onRollback={
-            secret.importedFrom
-              ? undefined
-              : attempt(async () => {
+            canEdit
+              ? attempt(async () => {
                   await api.rollback(secret.id, version.version);
                   onChange();
                 })
+              : undefined
           }
         />
       ))}
