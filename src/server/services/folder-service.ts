@@ -1,6 +1,7 @@
 import type { EnvironmentDAL } from "../dal/environment-dal.js";
 import type { Folder, FolderDAL } from "../dal/folder-dal.js";
-import { conflict, isUniqueViolation, notFound } from "../lib/errors.js";
+import { conflict, forbidden, isUniqueViolation, notFound } from "../lib/errors.js";
+import type { Actor } from "./auth-service.js";
 
 export type FolderLocation = { env: string; path: string };
 
@@ -8,8 +9,11 @@ type Deps = { environmentDAL: EnvironmentDAL; folderDAL: FolderDAL };
 
 export const folderServiceFactory = ({ environmentDAL, folderDAL }: Deps) => {
   // Walks from the root folder down, one name at a time.
-  const resolve = async (projectId: string, { env, path }: FolderLocation): Promise<Folder> => {
-    const environment = await environmentDAL.findBySlug(projectId, env);
+  const resolve = async (actor: Actor, { env, path }: FolderLocation): Promise<Folder> => {
+    if (actor.environmentId && env !== actor.token.environment_slug) {
+      throw forbidden(`This token only works in ${actor.token.environment_slug}`);
+    }
+    const environment = await environmentDAL.findBySlug(actor.projectId, env);
     if (!environment) throw notFound(`Environment "${env}"`);
 
     let folder = await folderDAL.findRoot(environment.id);
@@ -23,8 +27,8 @@ export const folderServiceFactory = ({ environmentDAL, folderDAL }: Deps) => {
   return {
     resolve,
 
-    async create(projectId: string, input: FolderLocation & { name: string }): Promise<Folder> {
-      const parent = await resolve(projectId, input);
+    async create(actor: Actor, input: FolderLocation & { name: string }): Promise<Folder> {
+      const parent = await resolve(actor, input);
       try {
         return await folderDAL.create({
           environmentId: parent.environment_id,

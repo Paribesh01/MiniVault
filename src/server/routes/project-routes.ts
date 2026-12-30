@@ -5,6 +5,7 @@ import { notFound } from "../lib/errors.js";
 import type { Services } from "../services/index.js";
 import { bearerToken } from "./auth.js";
 import { createProjectBody, idParams } from "./schemas.js";
+import { showToken } from "./token-routes.js";
 
 const showProject = ({ id, name, slug }: Project) => ({ id, name, slug });
 const showEnvironment = ({ id, name, slug }: Environment) => ({ id, name, slug });
@@ -20,16 +21,16 @@ export const projectRoutes = (app: FastifyInstance, { auth, projects }: Services
     });
   });
 
-  // Lets the CLI and web page find out which project a token opens.
+  // Lets the CLI and web page find out what a token opens and what it may do.
   app.get("/projects/current", async (request) => {
-    const projectId = await auth.checkProjectToken(bearerToken(request));
-    return { project: showProject(await projects.getProject(projectId)) };
+    const { projectId, token } = await auth.authorize(bearerToken(request), "read");
+    return { project: showProject(await projects.getProject(projectId)), token: showToken(token) };
   });
 
   app.get("/projects/:id/environments", async (request) => {
-    const projectId = await auth.checkProjectToken(bearerToken(request));
+    const actor = await auth.authorize(bearerToken(request), "read");
     const { id } = idParams.parse(request.params);
-    if (id !== projectId) throw notFound("Project");
-    return { environments: (await projects.listEnvironments(id)).map(showEnvironment) };
+    if (id !== actor.projectId) throw notFound("Project");
+    return { environments: (await projects.listEnvironments(actor)).map(showEnvironment) };
   });
 };

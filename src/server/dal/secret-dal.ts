@@ -1,6 +1,7 @@
 import type { Knex } from "knex";
 import type { Db, Tx } from "../db/connection.js";
 import type { Encrypted } from "../lib/crypto.js";
+import { foldersInScope, type Scope } from "./scope.js";
 
 export type Secret = {
   id: string;
@@ -15,15 +16,8 @@ export type Secret = {
 export type SecretWithValue = Secret & { ciphertext: Buffer; iv: Buffer; auth_tag: Buffer };
 
 export const secretDALFactory = (db: Db) => {
-  // Ownership is part of the query, so a token can't reach another project's secret.
-  const inProject = (projectId: string) => (query: Knex.QueryBuilder) =>
-    query.whereIn(
-      "secrets.folder_id",
-      db("folders")
-        .join("environments", "environments.id", "folders.environment_id")
-        .where("environments.project_id", projectId)
-        .select("folders.id"),
-    );
+  const inScope = (scope: Scope) => (query: Knex.QueryBuilder) =>
+    query.whereIn("secrets.folder_id", foldersInScope(db, scope));
 
   const withCurrentValue = () =>
     db("secrets")
@@ -47,8 +41,8 @@ export const secretDALFactory = (db: Db) => {
       return secret;
     },
 
-    find(id: string, projectId: string): Promise<SecretWithValue | undefined> {
-      return withCurrentValue().where("secrets.id", id).modify(inProject(projectId)).first();
+    find(id: string, scope: Scope): Promise<SecretWithValue | undefined> {
+      return withCurrentValue().where("secrets.id", id).modify(inScope(scope)).first();
     },
 
     listByFolders(folderIds: string[]): Promise<SecretWithValue[]> {
@@ -57,17 +51,17 @@ export const secretDALFactory = (db: Db) => {
 
     // Adds 1 in a single statement. Postgres locks the row until the transaction
     // ends, so two updates at once can never get the same version number.
-    async bumpVersion(id: string, projectId: string, tx: Tx): Promise<Secret | undefined> {
+    async bumpVersion(id: string, scope: Scope, tx: Tx): Promise<Secret | undefined> {
       const [secret] = await tx("secrets")
         .where("secrets.id", id)
-        .modify(inProject(projectId))
+        .modify(inScope(scope))
         .update({ current_version: tx.raw("current_version + 1"), updated_at: tx.fn.now() })
         .returning("*");
       return secret;
     },
 
-    async delete(id: string, projectId: string): Promise<boolean> {
-      return (await db("secrets").where({ id }).modify(inProject(projectId)).delete()) > 0;
+    async delete(id: string, scope: Scope): Promise<boolean> {
+      return (await db("secrets").where({ id }).modify(inScope(scope)).delete()) > 0;
     },
   };
 };

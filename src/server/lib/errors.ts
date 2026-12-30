@@ -11,6 +11,7 @@ export class AppError extends Error {
 
 export const badRequest = (message: string) => new AppError(400, "BAD_REQUEST", message);
 export const unauthorized = (message: string) => new AppError(401, "UNAUTHORIZED", message);
+export const forbidden = (message: string) => new AppError(403, "FORBIDDEN", message);
 export const notFound = (what: string) => new AppError(404, "NOT_FOUND", `${what} not found`);
 export const conflict = (message: string) => new AppError(409, "CONFLICT", message);
 

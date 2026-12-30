@@ -13,13 +13,15 @@ const path = z
   .max(1024)
   .regex(/^\/([A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*\/?)?$/, 'must look like "/" or "/api/payments"');
 
+const displayName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .regex(/^\P{Cc}*$/u, "must not contain control characters");
+
 export const createProjectBody = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1)
-    .max(100)
-    .regex(/^\P{Cc}*$/u, "must not contain control characters"),
+  name: displayName,
   slug: slug.optional(),
 });
 
@@ -65,4 +67,11 @@ export const createImportBody = z.object({
   path: path.default("/"),
   sourceEnv: slug,
   sourcePath: path.default("/"),
+});
+
+// Access has no default: whoever makes a token should decide what it can do.
+export const createTokenBody = z.object({
+  name: displayName,
+  access: z.enum(["read", "write", "owner"]),
+  env: slug.optional(),
 });

@@ -1,5 +1,5 @@
-import type { Knex } from "knex";
 import type { Db, Tx } from "../db/connection.js";
+import { foldersInScope, type Scope } from "./scope.js";
 
 export type SecretImport = {
   id: string;
@@ -38,14 +38,10 @@ export const importDALFactory = (db: Db) => ({
       .orderBy("position");
   },
 
-  async delete(id: string, projectId: string): Promise<boolean> {
-    const ownFolders: Knex.QueryBuilder = db("folders")
-      .join("environments", "environments.id", "folders.environment_id")
-      .where("environments.project_id", projectId)
-      .select("folders.id");
+  async delete(id: string, scope: Scope): Promise<boolean> {
     const deleted = await db("secret_imports")
       .where({ id })
-      .whereIn("destination_folder_id", ownFolders)
+      .whereIn("destination_folder_id", foldersInScope(db, scope))
       .delete();
     return deleted > 0;
   },

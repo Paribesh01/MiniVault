@@ -10,6 +10,7 @@ import { folderRoutes } from "./routes/folder-routes.js";
 import { importRoutes } from "./routes/import-routes.js";
 import { projectRoutes } from "./routes/project-routes.js";
 import { secretRoutes } from "./routes/secret-routes.js";
+import { tokenRoutes } from "./routes/token-routes.js";
 import { createServices, type ServiceConfig } from "./services/index.js";
 
 // The built web page. The path is the same from src/server and dist/server.
@@ -52,6 +53,7 @@ export const buildApp = ({ db, logger = false, ...config }: Options) => {
   folderRoutes(app, services);
   secretRoutes(app, services);
   importRoutes(app, services);
+  tokenRoutes(app, services);
 
   if (existsSync(webRoot)) {
     app.register(fastifyStatic, {

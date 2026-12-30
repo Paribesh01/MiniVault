@@ -4,7 +4,8 @@ import type { ProjectDAL } from "../dal/project-dal.js";
 import type { Db } from "../db/connection.js";
 import { decrypt, encrypt, generateKey } from "../lib/crypto.js";
 import { badRequest, conflict, isUniqueViolation, notFound } from "../lib/errors.js";
-import type { AuthService } from "./auth-service.js";
+import type { Actor } from "./auth-service.js";
+import type { TokenService } from "./token-service.js";
 
 const DEFAULT_ENVIRONMENTS = [
   { name: "Development", slug: "dev" },
@@ -18,7 +19,7 @@ type Deps = {
   projectDAL: ProjectDAL;
   environmentDAL: EnvironmentDAL;
   folderDAL: FolderDAL;
-  authService: AuthService;
+  tokenService: TokenService;
 };
 
 const slugify = (name: string) =>
@@ -28,7 +29,7 @@ const slugify = (name: string) =>
     .replace(/^-+|-+$/g, "");
 
 export const projectServiceFactory = (deps: Deps) => {
-  const { db, masterKey, projectDAL, environmentDAL, folderDAL, authService } = deps;
+  const { db, masterKey, projectDAL, environmentDAL, folderDAL, tokenService } = deps;
 
   const getProject = async (projectId: string) => {
     const project = await projectDAL.findById(projectId);
@@ -57,7 +58,7 @@ export const projectServiceFactory = (deps: Deps) => {
             environments.map((env) => env.id),
             tx,
           );
-          const token = await authService.issueToken(project.id, tx);
+          const token = await tokenService.issueOwner(project.id, tx);
           return { project, environments, token };
         });
       } catch (error) {
@@ -70,7 +71,10 @@ export const projectServiceFactory = (deps: Deps) => {
 
     getProject,
 
-    listEnvironments: (projectId: string) => environmentDAL.listByProject(projectId),
+    async listEnvironments({ projectId, environmentId }: Actor) {
+      const environments = await environmentDAL.listByProject(projectId);
+      return environments.filter((env) => !environmentId || env.id === environmentId);
+    },
 
     // The plain project key only ever lives in memory.
     async getProjectKey(projectId: string): Promise<Buffer> {

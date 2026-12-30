@@ -1,10 +1,16 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
-import type { TokenDAL } from "../dal/token-dal.js";
-import type { Tx } from "../db/connection.js";
+import { timingSafeEqual } from "node:crypto";
+import type { Scope } from "../dal/scope.js";
+import type { Access, Token, TokenDAL } from "../dal/token-dal.js";
 import { hashToken } from "../lib/crypto.js";
-import { unauthorized } from "../lib/errors.js";
+import { forbidden, unauthorized } from "../lib/errors.js";
 
 type Deps = { tokenDAL: TokenDAL; adminToken: string };
+
+// Who is asking, and which part of the project they may touch.
+export type Actor = Scope & { token: Token };
+
+// Each level can also do everything before it.
+const LEVELS: Access[] = ["read", "write", "owner"];
 
 export const authServiceFactory = ({ tokenDAL, adminToken }: Deps) => {
   const adminHash = hashToken(adminToken);
@@ -16,18 +22,14 @@ export const authServiceFactory = ({ tokenDAL, adminToken }: Deps) => {
       }
     },
 
-    // Returns the project that the token belongs to.
-    async checkProjectToken(token: string): Promise<string> {
-      const projectId = await tokenDAL.findProjectId(hashToken(token));
-      if (!projectId) throw unauthorized("Unknown project token");
-      return projectId;
-    },
-
-    // Only the hash is stored, so this return value is the one chance to see the token.
-    async issueToken(projectId: string, tx: Tx): Promise<string> {
-      const token = `mv_${randomBytes(32).toString("base64url")}`;
-      await tokenDAL.create({ projectId, tokenHash: hashToken(token) }, tx);
-      return token;
+    // 401: we don't know this token. 403: we know it, but it may not do this.
+    async authorize(rawToken: string, needed: Access): Promise<Actor> {
+      const token = await tokenDAL.findByHash(hashToken(rawToken));
+      if (!token) throw unauthorized("Unknown or cancelled project token");
+      if (LEVELS.indexOf(token.access) < LEVELS.indexOf(needed)) {
+        throw forbidden(`This needs a token with ${needed} access. Yours has ${token.access}.`);
+      }
+      return { projectId: token.project_id, environmentId: token.environment_id, token };
     },
   };
 };

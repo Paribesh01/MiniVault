@@ -10,6 +10,7 @@ import { folderServiceFactory } from "./folder-service.js";
 import { importServiceFactory } from "./import-service.js";
 import { projectServiceFactory } from "./project-service.js";
 import { secretServiceFactory } from "./secret-service.js";
+import { tokenServiceFactory } from "./token-service.js";
 
 export type ServiceConfig = { masterKey: Buffer; adminToken: string };
 
@@ -24,13 +25,14 @@ export const createServices = (db: Db, { masterKey, adminToken }: ServiceConfig)
   const tokenDAL = tokenDALFactory(db);
 
   const auth = authServiceFactory({ tokenDAL, adminToken });
+  const tokens = tokenServiceFactory({ db, tokenDAL, projectDAL, environmentDAL });
   const projects = projectServiceFactory({
     db,
     masterKey,
     projectDAL,
     environmentDAL,
     folderDAL,
-    authService: auth,
+    tokenService: tokens,
   });
 
   const folders = folderServiceFactory({ environmentDAL, folderDAL });
@@ -45,7 +47,7 @@ export const createServices = (db: Db, { masterKey, adminToken }: ServiceConfig)
   });
   const imports = importServiceFactory({ db, importDAL, folderDAL, folderService: folders });
 
-  return { auth, projects, folders, secrets, imports };
+  return { auth, tokens, projects, folders, secrets, imports };
 };
 
 export type Services = ReturnType<typeof createServices>;

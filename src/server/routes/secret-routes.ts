@@ -21,9 +21,9 @@ const showSecret = (secret: Secret, value?: string) => ({
 
 export const secretRoutes = (app: FastifyInstance, { auth, secrets }: Services) => {
   app.get("/secrets", async (request) => {
-    const projectId = await auth.checkProjectToken(bearerToken(request));
+    const actor = await auth.authorize(bearerToken(request), "read");
     const { values, ...location } = listSecretsQuery.parse(request.query);
-    const found = await secrets.list(projectId, location, values);
+    const found = await secrets.list(actor, location, values);
     return {
       secrets: found.secrets.map(({ secret, value, importedFrom }) => ({
         ...showSecret(secret, value),
@@ -34,29 +34,29 @@ export const secretRoutes = (app: FastifyInstance, { auth, secrets }: Services) 
   });
 
   app.post("/secrets", async (request, reply) => {
-    const projectId = await auth.checkProjectToken(bearerToken(request));
-    const secret = await secrets.create(projectId, createSecretBody.parse(request.body));
+    const actor = await auth.authorize(bearerToken(request), "write");
+    const secret = await secrets.create(actor, createSecretBody.parse(request.body));
     return reply.status(201).send({ secret: showSecret(secret) });
   });
 
   app.get("/secrets/:id", async (request) => {
-    const projectId = await auth.checkProjectToken(bearerToken(request));
-    const { secret, value } = await secrets.get(projectId, idParams.parse(request.params).id);
+    const actor = await auth.authorize(bearerToken(request), "read");
+    const { secret, value } = await secrets.get(actor, idParams.parse(request.params).id);
     return { secret: showSecret(secret, value) };
   });
 
   app.patch("/secrets/:id", async (request) => {
-    const projectId = await auth.checkProjectToken(bearerToken(request));
+    const actor = await auth.authorize(bearerToken(request), "write");
     const { id } = idParams.parse(request.params);
     const { value } = updateSecretBody.parse(request.body);
-    return { secret: showSecret(await secrets.update(projectId, id, value)) };
+    return { secret: showSecret(await secrets.update(actor, id, value)) };
   });
 
   app.get("/secrets/:id/versions", async (request) => {
-    const projectId = await auth.checkProjectToken(bearerToken(request));
+    const actor = await auth.authorize(bearerToken(request), "read");
     const { id } = idParams.parse(request.params);
     const { values } = listVersionsQuery.parse(request.query);
-    const versions = await secrets.listVersions(projectId, id, values);
+    const versions = await secrets.listVersions(actor, id, values);
     return {
       versions: versions.map(({ version: { version, created_at }, value }) => ({
         version,
@@ -67,15 +67,15 @@ export const secretRoutes = (app: FastifyInstance, { auth, secrets }: Services) 
   });
 
   app.post("/secrets/:id/rollback", async (request) => {
-    const projectId = await auth.checkProjectToken(bearerToken(request));
+    const actor = await auth.authorize(bearerToken(request), "write");
     const { id } = idParams.parse(request.params);
     const { version } = rollbackBody.parse(request.body);
-    return { secret: showSecret(await secrets.rollback(projectId, id, version)) };
+    return { secret: showSecret(await secrets.rollback(actor, id, version)) };
   });
 
   app.delete("/secrets/:id", async (request, reply) => {
-    const projectId = await auth.checkProjectToken(bearerToken(request));
-    await secrets.delete(projectId, idParams.parse(request.params).id);
+    const actor = await auth.authorize(bearerToken(request), "write");
+    await secrets.delete(actor, idParams.parse(request.params).id);
     return reply.status(204).send();
   });
 };

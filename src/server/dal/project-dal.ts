@@ -25,6 +25,11 @@ export const projectDALFactory = (db: Db) => ({
     return project;
   },
 
+  // Makes other transactions that lock this project wait until this one ends.
+  async lock(id: string, tx: Tx) {
+    await tx("projects").where({ id }).forNoKeyUpdate().first("id");
+  },
+
   findById(id: string, tx?: Tx): Promise<Project | undefined> {
     return (tx ?? db)("projects").where({ id }).first();
   },

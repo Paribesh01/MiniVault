@@ -6,6 +6,7 @@ import { decrypt, encrypt } from "../lib/crypto.js";
 import { conflict, isUniqueViolation, notFound } from "../lib/errors.js";
 import type { FolderLocation, FolderService } from "./folder-service.js";
 import type { ProjectService } from "./project-service.js";
+import type { Actor } from "./auth-service.js";
 
 type Deps = {
   db: Db;
@@ -29,11 +30,11 @@ export const secretServiceFactory = (deps: Deps) => {
     );
 
   return {
-    async create(projectId: string, input: FolderLocation & { key: string; value: string }) {
-      const folder = await folderService.resolve(projectId, input);
+    async create(actor: Actor, input: FolderLocation & { key: string; value: string }) {
+      const folder = await folderService.resolve(actor, input);
       const value = encrypt(
         Buffer.from(input.value),
-        await projectService.getProjectKey(projectId),
+        await projectService.getProjectKey(actor.projectId),
       );
       try {
         return await db.transaction(async (tx) => {
@@ -49,35 +50,45 @@ export const secretServiceFactory = (deps: Deps) => {
       }
     },
 
-    async get(projectId: string, id: string) {
-      const secret = await secretDAL.find(id, projectId);
+    async get(actor: Actor, id: string) {
+      const secret = await secretDAL.find(id, actor);
       if (!secret) throw notFound("Secret");
       return {
         secret,
-        value: decryptRow(secret, await projectService.getProjectKey(projectId)),
+        value: decryptRow(secret, await projectService.getProjectKey(actor.projectId)),
       };
     },
 
     // Lists the folder's own secrets plus the ones it imports.
     // Values are only decrypted when asked for.
-    async list(projectId: string, location: FolderLocation, withValues: boolean) {
-      const folder = await folderService.resolve(projectId, location);
+    async list(actor: Actor, location: FolderLocation, withValues: boolean) {
+      const folder = await folderService.resolve(actor, location);
       const imports = await importDAL.listByDestination(folder.id);
+
+      const locations = await folderDAL.findLocations([
+        folder.id,
+        ...imports.map((i) => i.source_folder_id),
+      ]);
+
+      // A token for one environment never sees another one's secrets, not even
+      // through an import. The answer says what was left out.
+      const isHidden = (folderId: string) =>
+        actor.environmentId !== null &&
+        locations.get(folderId)?.env !== actor.token.environment_slug;
 
       // Lowest priority first: imports from top to bottom, then the folder itself.
       // Only these folders are read, never their imports, so imports go one level deep.
-      const folderIds = [...imports.map((i) => i.source_folder_id), folder.id];
-      const [rows, locations] = await Promise.all([
-        secretDAL.listByFolders(folderIds),
-        folderDAL.findLocations(folderIds),
-      ]);
+      const folderIds = [...imports.map((i) => i.source_folder_id), folder.id].filter(
+        (id) => !isHidden(id),
+      );
+      const rows = await secretDAL.listByFolders(folderIds);
 
       const winners = new Map<string, SecretWithValue>();
       for (const folderId of folderIds) {
         for (const row of rows.filter((r) => r.folder_id === folderId)) winners.set(row.key, row);
       }
 
-      const projectKey = withValues ? await projectService.getProjectKey(projectId) : undefined;
+      const projectKey = withValues ? await projectService.getProjectKey(actor.projectId) : undefined;
       return {
         secrets: [...winners.values()]
           .sort((a, b) => (a.key < b.key ? -1 : 1))
@@ -91,24 +102,25 @@ export const secretServiceFactory = (deps: Deps) => {
           id: i.id,
           position: i.position,
           source: locations.get(i.source_folder_id),
+          hidden: isHidden(i.source_folder_id),
         })),
       };
     },
 
-    async update(projectId: string, id: string, newValue: string) {
-      const value = encrypt(Buffer.from(newValue), await projectService.getProjectKey(projectId));
+    async update(actor: Actor, id: string, newValue: string) {
+      const value = encrypt(Buffer.from(newValue), await projectService.getProjectKey(actor.projectId));
       return db.transaction(async (tx) => {
-        const secret = await secretDAL.bumpVersion(id, projectId, tx);
+        const secret = await secretDAL.bumpVersion(id, actor, tx);
         if (!secret) throw notFound("Secret");
         await secretVersionDAL.create({ secretId: id, version: secret.current_version, value }, tx);
         return secret;
       });
     },
 
-    async listVersions(projectId: string, id: string, withValues: boolean) {
-      if (!(await secretDAL.find(id, projectId))) throw notFound("Secret");
+    async listVersions(actor: Actor, id: string, withValues: boolean) {
+      if (!(await secretDAL.find(id, actor))) throw notFound("Secret");
       const versions = await secretVersionDAL.list(id);
-      const projectKey = withValues ? await projectService.getProjectKey(projectId) : undefined;
+      const projectKey = withValues ? await projectService.getProjectKey(actor.projectId) : undefined;
       return versions.map((version) => ({
         version,
         value: projectKey && decryptRow(version, projectKey),
@@ -116,10 +128,10 @@ export const secretServiceFactory = (deps: Deps) => {
     },
 
     // Rolling back never removes anything: it saves the old value as a new version.
-    async rollback(projectId: string, id: string, toVersion: number) {
-      const projectKey = await projectService.getProjectKey(projectId);
+    async rollback(actor: Actor, id: string, toVersion: number) {
+      const projectKey = await projectService.getProjectKey(actor.projectId);
       return db.transaction(async (tx) => {
-        const secret = await secretDAL.bumpVersion(id, projectId, tx);
+        const secret = await secretDAL.bumpVersion(id, actor, tx);
         if (!secret) throw notFound("Secret");
         const old = await secretVersionDAL.find(id, toVersion, tx);
         if (!old) throw notFound(`Version ${toVersion}`);
@@ -130,8 +142,8 @@ export const secretServiceFactory = (deps: Deps) => {
       });
     },
 
-    async delete(projectId: string, id: string) {
-      if (!(await secretDAL.delete(id, projectId))) throw notFound("Secret");
+    async delete(actor: Actor, id: string) {
+      if (!(await secretDAL.delete(id, actor))) throw notFound("Secret");
     },
   };
 };
