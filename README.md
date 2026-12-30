@@ -13,87 +13,174 @@ MiniVault is a small secrets manager. It stores encrypted secrets per project an
 
 Built with TypeScript, Fastify, Postgres, Knex, Zod and React.
 
-## Run it with Docker
+## Quick start
 
-You run your own copy, so the database and keys stay with you. You need Docker, plus Node 22 or newer for the `minivault` command.
+You need [Docker](https://docs.docker.com/get-started/get-docker/), running, and Node 22 or newer.
 
-**1. Start the server**
+### 1. Start the server
+
+Give MiniVault its own folder, separate from your apps:
 
 ```sh
-mkdir minivault && cd minivault
+mkdir -p ~/minivault-server
+cd ~/minivault-server
 curl -fsSO https://raw.githubusercontent.com/Paribesh01/MiniVault/main/docker/docker-compose.yml
+```
 
-# Creates your own random keys. Does nothing if .env already exists.
+Create your own random keys. This does nothing if you already have a `.env` there:
+
+```sh
 [ -f .env ] || printf 'MASTER_KEY=%s\nADMIN_TOKEN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
 chmod 600 .env
+```
 
+Download the image and start it together with its database:
+
+```sh
 docker compose up -d --wait
 ```
 
-**2. Create a project**
+**Keep a copy of `.env` somewhere safe.** Without its master key, your saved secrets can't be read.
+
+### 2. Install the command
 
 ```sh
 npm install -g @paribeshn/minivault
-minivault projects create "My app"   # asks for the ADMIN_TOKEN from .env
-minivault login                      # paste the project token you just got
 ```
 
-**3. Use it**
+### 3. Create a project and log in
+
+There are two kinds of token:
+
+| Token | What it is for | Where you get it |
+| --- | --- | --- |
+| **Admin token** | Only for creating projects | `ADMIN_TOKEN` in `~/minivault-server/.env` |
+| **Project token** | Everything else. Starts with `mv_` | Shown once, when you create a project |
+
+Show your admin token, and copy the part after the `=`:
+
+```sh
+grep ADMIN_TOKEN ~/minivault-server/.env
+```
+
+Create a project, and paste the **admin token** when it asks. You won't see it as you paste:
+
+```sh
+minivault projects create "My app"
+```
+
+Copy the `mv_...` token from the answer. Then log in, and paste that **project token**:
+
+```sh
+minivault login
+```
+
+### 4. Check that it works
 
 ```sh
 minivault secrets set API_KEY=hello --env dev
+minivault run --env dev -- printenv API_KEY
+```
+
+It prints `hello`.
+
+The web page is at http://localhost:4000. Open it with the same project token.
+
+## Use it in your app
+
+Go to your app's folder, and put `minivault run --env dev --` in front of the command that starts it:
+
+```sh
 minivault run --env dev -- npm start
 ```
 
-The web page is at http://localhost:4000 and opens with the same project token.
+To do this every time, put it in your app's `package.json`:
 
-**Keep a copy of `.env`.** Without its master key, your saved secrets can't be read. `docker compose down` stops MiniVault and keeps your data. `docker compose down -v` deletes the data.
+```json
+"scripts": {
+  "dev": "minivault run --env dev -- next dev"
+}
+```
+
+Your code reads secrets as usual, for example `process.env.API_KEY`. After changing a secret, restart the app.
+
+## All commands
+
+| Command | What it does |
+| --- | --- |
+| `minivault projects create <name>` | Create a project and show its token. Asks for the admin token |
+| `minivault login` | Save the server address and a project token |
+| `minivault secrets set KEY=value --env dev` | Create or update a secret |
+| `minivault secrets list --env dev` | Show the names, with values hidden |
+| `minivault run --env dev -- <command>` | Start an app with its secrets |
+| `minivault tokens create <name>` | Create a token. Read-only, unless you add `--access` |
+| `minivault tokens list` | Show all tokens and what they can do |
+| `minivault tokens cancel <name>` | Stop a token from working |
+| `minivault audit` | Show who did what |
+| `minivault backup [file]` | Save the database to a file |
+| `minivault restore <file>` | Replace everything with a backup |
+| `minivault --help` | Show help. Also works after a command, as in `minivault run --help` |
+
+| Option | Works with | Meaning |
+| --- | --- | --- |
+| `--env <env>` | `secrets`, `run` | `dev`, `staging` or `prod`. Always needed |
+| `--path <path>` | `secrets`, `run` | Folder, such as `/api`. Default: `/` |
+| `--server <url>` | `login`, `projects create` | Server address. Default: `http://localhost:4000` |
+| `--access <level>` | `tokens create` | `read`, `write` or `owner`. Default: `read` |
+| `--env <env>` | `tokens create` | Limit the token to one environment |
+| `--key <KEY>` | `audit` | Only events about this secret |
+| `--limit <number>` | `audit` | How many events, up to 200. Default: 50 |
+| `--yes` | `restore` | Don't ask first |
+
+If a value has spaces or special characters, put quotes around it: `minivault secrets set 'PASSWORD=a b$c' --env dev`.
+
+Some things have no command yet:
+
+| To do this | Use |
+| --- | --- |
+| Show one value, see old versions, roll back | The web page |
+| Delete a secret, create folders, add imports | The [API](#api) |
+
+## Manage the server
+
+Run these in `~/minivault-server`.
+
+| Command | What it does |
+| --- | --- |
+| `docker compose ps` | Is it running? |
+| `docker compose logs minivault` | Show what the server says |
+| `docker compose down` | Stop it. Your data is kept |
+| `docker compose up -d --wait` | Start it again |
+| `docker compose pull` | Download the newest version. Start it again afterwards |
+| `docker compose down -v` | Stop it and **delete all data** |
 
 **Sharing one server:** it only accepts connections from its own computer. To let others in, put a web server with HTTPS, such as Caddy or nginx, in front of it. Never open it to a network without HTTPS, because secrets would travel unprotected.
 
-## Run it from the code
+## If something goes wrong
 
-You need Node 22 or newer and Docker.
-
-```sh
-npm install
-npm run setup     # writes .env with a new master key and admin token
-npm run db:up     # Postgres in Docker, on port 5433
-npm run build
-npm start         # http://localhost:4000, creates the tables on first start
-```
-
-In a second terminal, create a project. The answer contains its token, which is shown only once.
-
-```sh
-curl -s localhost:4000/projects \
-  -H "Authorization: Bearer $(grep ^ADMIN_TOKEN= .env | cut -d= -f2)" \
-  -H "Content-Type: application/json" \
-  -d '{"name": "Demo shop"}'
-```
-
-Paste the token into the web page at http://localhost:4000, or use the CLI:
-
-```sh
-npm link          # makes the "minivault" command available
-minivault login   # asks for the token
-
-cd examples/demo-app
-npm start         # crashes: DATABASE_URL is missing
-minivault secrets set DATABASE_URL=postgres://app:pw@db.internal/shop --env dev
-minivault run --env dev -- npm start
-```
+| Message | What to do |
+| --- | --- |
+| `Unknown or cancelled project token` | This server doesn't know the token you logged in with. It may be from another server or an old database. Create a project on this server and run `minivault login` again |
+| `This call needs the admin token` | Paste the `ADMIN_TOKEN` value from `.env` here, not an `mv_...` token |
+| `Could not reach the server` | Start Docker, then run `docker compose up -d --wait` in `~/minivault-server` |
+| `Not logged in` | Run `minivault login` |
+| `A project with the slug ... already exists` | Choose another name |
+| `port is already allocated` or `address already in use` | Something else uses port 4000. Add `MINIVAULT_PORT=4001` to `.env`, start again, and use `--server http://localhost:4001` with `projects create` and `login` |
+| `ADMIN_TOKEN is missing a value` | Create `.env` first, or go to the folder that has it |
+| `EEXIST` when installing the command | You used `npm link` before. Run `npm rm -g minivault`, then install again |
 
 ## Tokens
 
 A project starts with one **owner** token. Use it to make a separate token for each person and app, with only the access they need:
 
 ```sh
-minivault tokens create "Live app" --env prod                     # can only read prod
-minivault tokens create "Ram's laptop" --access write --env dev   # can read and change dev
+minivault tokens create "Live app" --env prod
+minivault tokens create "Ram's laptop" --access write --env dev
 minivault tokens list
-minivault tokens cancel "Ram's laptop"                            # stops working at once
+minivault tokens cancel "Ram's laptop"
 ```
+
+The first one can only read `prod`. The second can read and change `dev`. A cancelled token stops working at once.
 
 | Access | Can do |
 | --- | --- |
@@ -110,9 +197,11 @@ Cancelling a token doesn't take back what it already read. If it leaked, change 
 Every change is recorded, and so is every time someone reads a value. Owners can see the list:
 
 ```sh
-minivault audit                  # the last 50 events
-minivault audit --key API_KEY    # who touched this secret?
+minivault audit
+minivault audit --key API_KEY
 ```
+
+The first shows the last 50 events, and the second only those about `API_KEY`:
 
 ```
 12/30/2026, 2:15:04 PM  Ram's laptop  secret.read  dev:/  API_KEY, DATABASE_URL
@@ -125,14 +214,57 @@ It holds names, never values. Looking at names only and refused requests are not
 Run these on the server, in the folder with `docker-compose.yml`:
 
 ```sh
-minivault backup                 # saves minivault-<date>.dump
-minivault restore <file>         # replaces everything, asks first
-docker compose restart minivault # after a restore
+minivault backup my-backup.dump
+```
+
+To bring it back, restore the file and restart the server. It replaces everything, so it asks first:
+
+```sh
+minivault restore my-backup.dump
+docker compose restart minivault
 ```
 
 Secrets stay encrypted in the backup, but names, projects and the record of who did what are readable. **The master key is not in it.** Keep a copy of `.env` somewhere else: without it a backup is useless, and anyone with both can read every secret.
 
 A restore first saves what you had to `before-restore-<date>.dump`. It also brings back tokens that were cancelled after the backup was made, so cancel those again.
+
+## Run it from the code
+
+Do this if you want to change MiniVault itself. You need Node 22 or newer and Docker.
+
+If you also run it with Docker as above, stop that one first, because both use port 4000.
+
+```sh
+git clone https://github.com/Paribesh01/MiniVault.git
+cd MiniVault
+npm install
+npm run setup
+npm run db:up
+npm run build
+npm start
+```
+
+`npm run setup` writes a `.env` with new keys, and `npm run db:up` starts Postgres in Docker on port 5433. The server creates its tables on the first start.
+
+In a second terminal, in the same folder, make the `minivault` command available. Skip this if you installed it from npm:
+
+```sh
+npm link
+```
+
+Create a project and log in, as in [step 3](#3-create-a-project-and-log-in). The admin token is in this folder's `.env`. Then try the demo app, which can't start without its secret:
+
+```sh
+cd examples/demo-app
+npm start
+```
+
+It stops with `DATABASE_URL is missing`. Add the secret and start it through MiniVault:
+
+```sh
+minivault secrets set DATABASE_URL=postgres://app:pw@db.internal/shop --env dev
+minivault run --env dev -- npm start
+```
 
 ## How it fits together
 
@@ -197,17 +329,29 @@ Send `Authorization: Bearer <token>`. `POST /projects` needs the admin token, an
 | DELETE | `/tokens/:id` | owner only |
 | GET | `/audit` | owner only: optional `limit`, `before` (an event id) and `key` |
 
+For example, this creates a folder. `TOKEN` is your project token:
+
+```sh
+curl -s localhost:4000/folders \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"env": "dev", "path": "/", "name": "api"}'
+```
+
 Bad requests get a 4xx with a clear message. A stored value that fails its integrity check gets a 500 with the code `DECRYPTION_FAILED`, because the request was fine and the data was not.
 
 ## Development
 
-```sh
-npm run dev        # server, restarts on changes
-npm run dev:web    # web page with live reload
-npm test           # uses its own database, minivault_test
-npm run typecheck
-docker build -t minivault .
-```
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Server that restarts when you change code |
+| `npm run dev:web` | Web page that updates when you change code |
+| `npm test` | Run the tests, in their own database |
+| `npm run typecheck` | Check the types |
+| `npm run build` | Build the server, CLI and web page |
+| `npm run migrate` | Update the database tables without starting the server |
+| `npm run db:down` | Stop the database. Your data is kept |
+| `docker build -t minivault .` | Build the Docker image |
 
 To see that the database only holds encrypted values:
 
