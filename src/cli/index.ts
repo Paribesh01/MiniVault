@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { Command, Option } from "commander";
 import { createApi, type Import, type Token } from "./api.js";
+import { backup, restore } from "./backup.js";
 import { readLogin, saveLogin } from "./login-file.js";
 import { askHidden } from "./prompt.js";
 import { runWithSecrets } from "./run.js";
@@ -143,6 +144,23 @@ withLocation(secrets.command("list"))
       const source = from ? `  from ${from.env}:${from.path}` : "";
       console.log(`${key.padEnd(width)}  ********  v${version}${source}`);
     }
+  });
+
+program
+  .command("backup [file]")
+  .description("Save the encrypted database to a file (run it in MiniVault's folder on the server)")
+  .action(async (file?: string) => {
+    console.log(`Saved ${await backup(file)}`);
+    console.log("It does not include the master key. Keep a copy of .env in a different place.");
+  });
+
+program
+  .command("restore <file>")
+  .description("Replace everything with a backup (run it in MiniVault's folder on the server)")
+  .option("--yes", "don't ask first")
+  .action(async (file: string, { yes = false }: { yes?: boolean }) => {
+    await restore(file, yes);
+    console.log("Restored. Now restart MiniVault, so it can update an older backup if needed.");
   });
 
 withLocation(program.command("run <command...>"))

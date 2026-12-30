@@ -105,6 +105,35 @@ A token for one environment never sees another one's secrets. If `dev` imports f
 
 Cancelling a token doesn't take back what it already read. If it leaked, change those secrets too.
 
+## Who did what
+
+Every change is recorded, and so is every time someone reads a value. Owners can see the list:
+
+```sh
+minivault audit                  # the last 50 events
+minivault audit --key API_KEY    # who touched this secret?
+```
+
+```
+12/30/2026, 2:15:04 PM  Ram's laptop  secret.read  dev:/  API_KEY, DATABASE_URL
+```
+
+It holds names, never values. Looking at names only and refused requests are not recorded. If an event can't be saved, the read or change doesn't happen either.
+
+## Backups
+
+Run these on the server, in the folder with `docker-compose.yml`:
+
+```sh
+minivault backup                 # saves minivault-<date>.dump
+minivault restore <file>         # replaces everything, asks first
+docker compose restart minivault # after a restore
+```
+
+Secrets stay encrypted in the backup, but names, projects and the record of who did what are readable. **The master key is not in it.** Keep a copy of `.env` somewhere else: without it a backup is useless, and anyone with both can read every secret.
+
+A restore first saves what you had to `before-restore-<date>.dump`. It also brings back tokens that were cancelled after the backup was made, so cancel those again.
+
 ## How it fits together
 
 ```mermaid
@@ -124,7 +153,7 @@ flowchart LR
 | [src/server/routes](src/server/routes) | HTTP and input checks |
 | [src/server/services](src/server/services) | The rules |
 | [src/server/dal](src/server/dal) | Every database query |
-| [src/server/db/migrations](src/server/db/migrations) | The seven tables |
+| [src/server/db/migrations](src/server/db/migrations) | The tables |
 | [src/cli](src/cli) | The `minivault` command |
 | [web](web) | The web page |
 
@@ -166,6 +195,7 @@ Send `Authorization: Bearer <token>`. `POST /projects` needs the admin token, an
 | GET | `/tokens` | owner only |
 | POST | `/tokens` | owner only: `name`, `access`, optional `env` |
 | DELETE | `/tokens/:id` | owner only |
+| GET | `/audit` | owner only: optional `limit`, `before` (an event id) and `key` |
 
 Bad requests get a 4xx with a clear message. A stored value that fails its integrity check gets a 500 with the code `DECRYPTION_FAILED`, because the request was fine and the data was not.
 
@@ -188,7 +218,9 @@ docker compose exec db psql -U minivault -c \
 
 ## Known limits
 
-- No user accounts, audit log, rate limits or key rotation, and the server speaks plain HTTP on localhost only.
+- No security expert has checked this code.
+- Whoever controls the database can change the record of who did what, and nothing removes old events.
+- No user accounts, rate limits or key rotation, and the server speaks plain HTTP on localhost only.
 - Someone who can write to the database could swap two encrypted values of the same project unnoticed. Binding each value to its secret with GCM's "additional data" would prevent that.
 - `minivault login` saves the project token in `~/.minivault/config.json`, readable only by you.
 - `secrets set KEY=value` leaves the value in your shell history.

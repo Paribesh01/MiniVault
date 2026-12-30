@@ -24,4 +24,6 @@ minivault tokens list
 minivault tokens cancel "Live app"
 ```
 
+See who did what with `minivault audit`. On the server itself, `minivault backup` and `minivault restore <file>` save and bring back the database.
+
 If the server is not at `http://localhost:4000`, add `--server <url>` to `projects create` and `login`.
