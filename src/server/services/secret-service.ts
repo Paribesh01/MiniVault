@@ -1,4 +1,6 @@
-import type { SecretDAL, SecretVersionDAL } from "../dal/secret-dal.js";
+import type { FolderDAL } from "../dal/folder-dal.js";
+import type { ImportDAL } from "../dal/import-dal.js";
+import type { SecretDAL, SecretVersionDAL, SecretWithValue } from "../dal/secret-dal.js";
 import type { Db } from "../db/connection.js";
 import { decrypt, encrypt } from "../lib/crypto.js";
 import { conflict, isUniqueViolation, notFound } from "../lib/errors.js";
@@ -9,6 +11,8 @@ type Deps = {
   db: Db;
   secretDAL: SecretDAL;
   secretVersionDAL: SecretVersionDAL;
+  importDAL: ImportDAL;
+  folderDAL: FolderDAL;
   folderService: FolderService;
   projectService: ProjectService;
 };
@@ -16,7 +20,8 @@ type Deps = {
 type EncryptedRow = { ciphertext: Buffer; iv: Buffer; auth_tag: Buffer };
 
 export const secretServiceFactory = (deps: Deps) => {
-  const { db, secretDAL, secretVersionDAL, folderService, projectService } = deps;
+  const { db, secretDAL, secretVersionDAL, importDAL, folderDAL, folderService, projectService } =
+    deps;
 
   const decryptRow = (row: EncryptedRow, projectKey: Buffer) =>
     decrypt({ ciphertext: row.ciphertext, iv: row.iv, authTag: row.auth_tag }, projectKey).toString(
@@ -53,15 +58,41 @@ export const secretServiceFactory = (deps: Deps) => {
       };
     },
 
+    // Lists the folder's own secrets plus the ones it imports.
     // Values are only decrypted when asked for.
     async list(projectId: string, location: FolderLocation, withValues: boolean) {
       const folder = await folderService.resolve(projectId, location);
-      const secrets = await secretDAL.listByFolders([folder.id]);
+      const imports = await importDAL.listByDestination(folder.id);
+
+      // Lowest priority first: imports from top to bottom, then the folder itself.
+      // Only these folders are read, never their imports, so imports go one level deep.
+      const folderIds = [...imports.map((i) => i.source_folder_id), folder.id];
+      const [rows, locations] = await Promise.all([
+        secretDAL.listByFolders(folderIds),
+        folderDAL.findLocations(folderIds),
+      ]);
+
+      const winners = new Map<string, SecretWithValue>();
+      for (const folderId of folderIds) {
+        for (const row of rows.filter((r) => r.folder_id === folderId)) winners.set(row.key, row);
+      }
+
       const projectKey = withValues ? await projectService.getProjectKey(projectId) : undefined;
-      return secrets.map((secret) => ({
-        secret,
-        value: projectKey && decryptRow(secret, projectKey),
-      }));
+      return {
+        secrets: [...winners.values()]
+          .sort((a, b) => (a.key < b.key ? -1 : 1))
+          .map((secret) => ({
+            secret,
+            value: projectKey && decryptRow(secret, projectKey),
+            importedFrom:
+              secret.folder_id === folder.id ? undefined : locations.get(secret.folder_id),
+          })),
+        imports: imports.map((i) => ({
+          id: i.id,
+          position: i.position,
+          source: locations.get(i.source_folder_id),
+        })),
+      };
     },
 
     async update(projectId: string, id: string, newValue: string) {

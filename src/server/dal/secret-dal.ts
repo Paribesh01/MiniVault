@@ -52,7 +52,7 @@ export const secretDALFactory = (db: Db) => {
     },
 
     listByFolders(folderIds: string[]): Promise<SecretWithValue[]> {
-      return withCurrentValue().whereIn("secrets.folder_id", folderIds).orderBy("secrets.key");
+      return withCurrentValue().whereIn("secrets.folder_id", folderIds);
     },
 
     // Adds 1 in a single statement. Postgres locks the row until the transaction

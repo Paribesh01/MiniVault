@@ -24,6 +24,31 @@ export const folderDALFactory = (db: Db) => ({
     return db("folders").where({ environment_id: environmentId, parent_id: null }).first();
   },
 
+  // Where each folder lives, such as { env: "dev", path: "/api/payments" }.
+  async findLocations(ids: string[]): Promise<Map<string, { env: string; path: string }>> {
+    const { rows } = await db.raw(
+      `WITH RECURSIVE walk AS (
+         SELECT id AS start_id, environment_id, parent_id, '' AS path, name
+         FROM folders WHERE id = ANY(?)
+         UNION ALL
+         SELECT walk.start_id, walk.environment_id, parent.parent_id,
+                '/' || walk.name || walk.path, parent.name
+         FROM walk JOIN folders parent ON parent.id = walk.parent_id
+       )
+       SELECT walk.start_id AS id, environments.slug AS env,
+              COALESCE(NULLIF(walk.path, ''), '/') AS path
+       FROM walk JOIN environments ON environments.id = walk.environment_id
+       WHERE walk.parent_id IS NULL`,
+      [ids],
+    );
+    return new Map(
+      rows.map((r: { id: string; env: string; path: string }) => [
+        r.id,
+        { env: r.env, path: r.path },
+      ]),
+    );
+  },
+
   findChild(parentId: string, name: string): Promise<Folder | undefined> {
     return db("folders").where({ parent_id: parentId, name }).first();
   },

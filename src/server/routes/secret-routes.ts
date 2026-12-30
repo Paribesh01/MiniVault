@@ -24,7 +24,13 @@ export const secretRoutes = (app: FastifyInstance, { auth, secrets }: Services) 
     const projectId = await auth.checkProjectToken(bearerToken(request));
     const { values, ...location } = listSecretsQuery.parse(request.query);
     const found = await secrets.list(projectId, location, values);
-    return { secrets: found.map(({ secret, value }) => showSecret(secret, value)) };
+    return {
+      secrets: found.secrets.map(({ secret, value, importedFrom }) => ({
+        ...showSecret(secret, value),
+        importedFrom: importedFrom ?? null,
+      })),
+      imports: found.imports,
+    };
   });
 
   app.post("/secrets", async (request, reply) => {
