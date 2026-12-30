@@ -1,0 +1,45 @@
+import Fastify, { type FastifyServerOptions } from "fastify";
+import { ZodError } from "zod";
+import type { Db } from "./db/connection.js";
+import { DecryptionError } from "./lib/crypto.js";
+import { AppError } from "./lib/errors.js";
+import { projectRoutes } from "./routes/project-routes.js";
+import { createServices, type ServiceConfig } from "./services/index.js";
+
+type Options = ServiceConfig & { db: Db; logger?: FastifyServerOptions["logger"] };
+
+export const buildApp = ({ db, logger = false, ...config }: Options) => {
+  const app = Fastify({ logger });
+  const services = createServices(db, config);
+
+  app.setNotFoundHandler((_request, reply) =>
+    reply.status(404).send({ error: "NOT_FOUND", message: "No such route" }),
+  );
+
+  app.setErrorHandler((error, request, reply) => {
+    const send = (status: number, code: string, message: string) =>
+      reply.status(status).send({ error: code, message });
+
+    if (error instanceof AppError) return send(error.status, error.code, error.message);
+    if (error instanceof ZodError) {
+      const problems = error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`);
+      return send(400, "BAD_REQUEST", problems.join("; "));
+    }
+    if (error instanceof DecryptionError) {
+      request.log.error("Stored data failed its integrity check");
+      return send(500, "DECRYPTION_FAILED", error.message);
+    }
+    // Fastify's own errors, such as broken JSON. The original message can quote
+    // the request body, which may hold a secret, so it is not repeated.
+    const status = (error as { statusCode?: number }).statusCode;
+    if (status && status >= 400 && status < 500) {
+      return send(status, "BAD_REQUEST", "The request could not be read. Is it valid JSON?");
+    }
+    request.log.error(error);
+    return send(500, "INTERNAL_ERROR", "Something went wrong");
+  });
+
+  projectRoutes(app, services);
+
+  return app;
+};
