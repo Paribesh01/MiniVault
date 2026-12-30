@@ -55,3 +55,7 @@ export const createSecretBody = z.object({
 });
 
 export const updateSecretBody = z.object({ value: secretValue });
+
+export const listVersionsQuery = z.object({ values: withValues });
+
+export const rollbackBody = z.object({ version: z.int32().min(1) });

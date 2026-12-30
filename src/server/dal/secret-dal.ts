@@ -84,7 +84,15 @@ export type SecretVersion = {
   created_at: Date;
 };
 
-export const secretVersionDALFactory = (_db: Db) => ({
+export const secretVersionDALFactory = (db: Db) => ({
+  list(secretId: string): Promise<SecretVersion[]> {
+    return db("secret_versions").where({ secret_id: secretId }).orderBy("version", "desc");
+  },
+
+  find(secretId: string, version: number, tx: Tx): Promise<SecretVersion | undefined> {
+    return tx("secret_versions").where({ secret_id: secretId, version }).first();
+  },
+
   async create(data: { secretId: string; version: number; value: Encrypted }, tx: Tx) {
     await tx("secret_versions").insert({
       secret_id: data.secretId,

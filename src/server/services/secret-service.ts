@@ -74,6 +74,31 @@ export const secretServiceFactory = (deps: Deps) => {
       });
     },
 
+    async listVersions(projectId: string, id: string, withValues: boolean) {
+      if (!(await secretDAL.find(id, projectId))) throw notFound("Secret");
+      const versions = await secretVersionDAL.list(id);
+      const projectKey = withValues ? await projectService.getProjectKey(projectId) : undefined;
+      return versions.map((version) => ({
+        version,
+        value: projectKey && decryptRow(version, projectKey),
+      }));
+    },
+
+    // Rolling back never removes anything: it saves the old value as a new version.
+    async rollback(projectId: string, id: string, toVersion: number) {
+      const projectKey = await projectService.getProjectKey(projectId);
+      return db.transaction(async (tx) => {
+        const secret = await secretDAL.bumpVersion(id, projectId, tx);
+        if (!secret) throw notFound("Secret");
+        const old = await secretVersionDAL.find(id, toVersion, tx);
+        if (!old) throw notFound(`Version ${toVersion}`);
+        // Encrypt again rather than copy the row, so the IV is never reused.
+        const value = encrypt(Buffer.from(decryptRow(old, projectKey)), projectKey);
+        await secretVersionDAL.create({ secretId: id, version: secret.current_version, value }, tx);
+        return secret;
+      });
+    },
+
     async delete(projectId: string, id: string) {
       if (!(await secretDAL.delete(id, projectId))) throw notFound("Secret");
     },
