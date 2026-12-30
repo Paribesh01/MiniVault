@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyServerOptions } from "fastify";
 import { ZodError } from "zod";
 import type { Db } from "./db/connection.js";
@@ -8,6 +11,9 @@ import { importRoutes } from "./routes/import-routes.js";
 import { projectRoutes } from "./routes/project-routes.js";
 import { secretRoutes } from "./routes/secret-routes.js";
 import { createServices, type ServiceConfig } from "./services/index.js";
+
+// The built web page. The path is the same from src/server and dist/server.
+const webRoot = fileURLToPath(new URL("../../web/dist", import.meta.url));
 
 type Options = ServiceConfig & { db: Db; logger?: FastifyServerOptions["logger"] };
 
@@ -46,6 +52,18 @@ export const buildApp = ({ db, logger = false, ...config }: Options) => {
   folderRoutes(app, services);
   secretRoutes(app, services);
   importRoutes(app, services);
+
+  if (existsSync(webRoot)) {
+    app.register(fastifyStatic, {
+      root: webRoot,
+      // The page may only load its own files, so injected scripts can't run.
+      setHeaders: (response) =>
+        response.header(
+          "content-security-policy",
+          "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        ),
+    });
+  }
 
   return app;
 };
