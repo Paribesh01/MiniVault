@@ -1,0 +1,35 @@
+# Runs MiniVault with its own database. The README explains how to use it.
+name: minivault-app
+services:
+  minivault:
+    image: ${MINIVAULT_IMAGE:-ghcr.io/paribesh01/minivault:latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://minivault:minivault@db:5432/minivault
+      MASTER_KEY: ${MASTER_KEY:?is missing, create .env first}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?is missing, create .env first}
+    ports:
+      # Only this computer can connect.
+      - "127.0.0.1:${MINIVAULT_PORT:-4000}:4000"
+
+  db:
+    # No published port: only MiniVault can reach the database.
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: minivault
+      POSTGRES_PASSWORD: minivault
+      POSTGRES_DB: minivault
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U minivault -h 127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  data:

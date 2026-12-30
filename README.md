@@ -13,7 +13,45 @@ MiniVault is a small secrets manager. It stores encrypted secrets per project an
 
 Built with TypeScript, Fastify, Postgres, Knex, Zod and React.
 
-## Try it
+## Run it with Docker
+
+You run your own copy, so the database and keys stay with you. You need Docker, plus Node 22 or newer for the `minivault` command.
+
+**1. Start the server**
+
+```sh
+mkdir minivault && cd minivault
+curl -fsSO https://raw.githubusercontent.com/Paribesh01/MiniVault/main/docker/docker-compose.yml
+
+# Creates your own random keys. Does nothing if .env already exists.
+[ -f .env ] || printf 'MASTER_KEY=%s\nADMIN_TOKEN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
+chmod 600 .env
+
+docker compose up -d --wait
+```
+
+**2. Create a project**
+
+```sh
+npm install -g @paribesh01/minivault
+minivault projects create "My app"   # asks for the ADMIN_TOKEN from .env
+minivault login                      # paste the project token you just got
+```
+
+**3. Use it**
+
+```sh
+minivault secrets set API_KEY=hello --env dev
+minivault run --env dev -- npm start
+```
+
+The web page is at http://localhost:4000 and opens with the same project token.
+
+**Keep a copy of `.env`.** Without its master key, your saved secrets can't be read. `docker compose down` stops MiniVault and keeps your data. `docker compose down -v` deletes the data.
+
+**Sharing one server:** it only accepts connections from its own computer. To let others in, put a web server with HTTPS, such as Caddy or nginx, in front of it. Never open it to a network without HTTPS, because secrets would travel unprotected.
+
+## Run it from the code
 
 You need Node 22 or newer and Docker.
 
@@ -114,6 +152,7 @@ npm run dev        # server, restarts on changes
 npm run dev:web    # web page with live reload
 npm test           # uses its own database, minivault_test
 npm run typecheck
+docker build -t minivault .
 ```
 
 To see that the database only holds encrypted values:

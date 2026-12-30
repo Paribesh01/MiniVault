@@ -4,6 +4,8 @@ import { z } from "zod";
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
   PORT: z.coerce.number().int().min(0).max(65535).default(4000),
+  // Only this computer can connect, unless this is changed. The Docker image sets 0.0.0.0.
+  HOST: z.string().min(1).default("127.0.0.1"),
   MASTER_KEY: z
     .string()
     .regex(/^[0-9a-f]{64}$/i, "must be 32 bytes written as 64 hex characters")

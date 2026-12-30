@@ -1,0 +1,12 @@
+# Ignore everything, then allow only what the build needs.
+# This way .env can never end up in the image.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.build.json
+!src
+!web
+web/dist
+**/.env*
+**/node_modules

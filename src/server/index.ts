@@ -17,4 +17,4 @@ app.addHook("onClose", () => db.destroy());
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => void app.close());
 }
-await app.listen({ port: config.PORT, host: "127.0.0.1" });
+await app.listen({ port: config.PORT, host: config.HOST });
