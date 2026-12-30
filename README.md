@@ -33,7 +33,7 @@ docker compose up -d --wait
 **2. Create a project**
 
 ```sh
-npm install -g @paribesh01/minivault
+npm install -g @paribeshn/minivault
 minivault projects create "My app"   # asks for the ADMIN_TOKEN from .env
 minivault login                      # paste the project token you just got
 ```

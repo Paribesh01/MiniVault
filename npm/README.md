@@ -7,7 +7,7 @@ Runs your app with its secrets from a [MiniVault](https://github.com/Paribesh01/
 You need a running MiniVault server. The [main README](https://github.com/Paribesh01/MiniVault#run-it-with-docker) shows how to start one with Docker.
 
 ```sh
-npm install -g @paribesh01/minivault
+npm install -g @paribeshn/minivault
 
 minivault projects create "My app"   # shows the project's token once
 minivault login                      # paste the token

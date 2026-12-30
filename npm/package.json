@@ -1,5 +1,5 @@
 {
-  "name": "@paribesh01/minivault",
+  "name": "@paribeshn/minivault",
   "version": "0.1.0",
   "description": "Command line tool for MiniVault, a small self-hosted secrets manager. Learning project: do not store real secrets in it.",
   "type": "module",
